@@ -6,6 +6,7 @@ import tempfile
 import time
 import wave
 from collections.abc import Callable
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -20,19 +21,21 @@ from cinecrop.media.video_io import (
 )
 from cinecrop.models.asd_inference import HeuristicASDScorer, LightASDInferencer
 from cinecrop.perception.detector import DualStageDetector
-from cinecrop.perception.expression import ExpressionAnalyzer
 from cinecrop.perception.hoi import HOIAnalyzer
 from cinecrop.perception.motion import MotionEstimator
 from cinecrop.perception.shot_detector import ShotDetector
 from cinecrop.perception.tracker import ByteTrackMOT
 from cinecrop.planners import get_all_planners
 from cinecrop.planners.highlights import detect_highlights
+from cinecrop.planners.podcast_clips import compute_keep_segments
+from cinecrop.planners.presets import resolve_preset_config
 from cinecrop.schemas import (
     AnalysisPayload,
     FramePerception,
     PlannerConfig,
     PlannerTrajectory,
     ShotSegment,
+    TimeSegment,
     VideoMeta,
     VLMJudgeResult,
 )
@@ -89,7 +92,6 @@ class ReframingPipeline:
         self._shot_detector = shot_detector or ShotDetector()
         self._light_asd = light_asd
         self._heuristic_asd = heuristic_asd or HeuristicASDScorer()
-        self._expression_analyzer = ExpressionAnalyzer()
         self._hoi_analyzer = HOIAnalyzer()
         self._vlm_judge = vlm_judge or GeminiVLMJudge()
 
@@ -209,19 +211,40 @@ class ReframingPipeline:
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         return frames, elapsed_ms
 
+    def _resolve_clip_timing(
+        self,
+        frames: list[FramePerception],
+        meta: VideoMeta,
+        cfg: PlannerConfig,
+    ) -> tuple[list[TimeSegment], float | None, float | None, float]:
+        """Compute keep_segments, custom start/end, and resulting trimmed_duration_sec."""
+        if cfg.clip_mode == "remove_silence":
+            segs = compute_keep_segments(frames=frames, duration_sec=meta.duration_sec)
+            dur = round(sum(max(0.0, s.end_sec - s.start_sec) for s in segs), 2)
+            return segs, None, None, dur
+        if cfg.clip_mode == "custom_trim":
+            s = max(0.0, float(cfg.clip_start_sec or 0.0))
+            e = min(meta.duration_sec, float(cfg.clip_end_sec or meta.duration_sec))
+            if e <= s:
+                s, e = 0.0, meta.duration_sec
+            return [TimeSegment(start_sec=round(s, 3), end_sec=round(e, 3))], s, e, round(e - s, 2)
+        return [], None, None, round(meta.duration_sec, 2)
+
     def run(
         self,
         video_path: str | Path,
         output_path: str | Path,
         config: PlannerConfig | None = None,
         job_id: str = "job",
+        original_filename: str | None = None,
         progress_cb: ProgressCallback | None = None,
         render_video: bool = True,
     ) -> AnalysisPayload:
         """Execute full reframing pipeline and return AnalysisPayload."""
-        cfg = config or PlannerConfig()
+        cfg = resolve_preset_config(config or PlannerConfig())
         src_path = Path(video_path)
         dst_path = Path(output_path)
+        orig_name = original_filename or src_path.name
 
         def report(stage: str, prog: float, msg: str) -> None:
             if progress_cb is not None:
@@ -242,16 +265,13 @@ class ReframingPipeline:
         )
         timings["asd_ms"] = asd_ms
 
-        report("expression_hoi", 0.69, "Analyzing facial expressions & hand-object interaction")
-        t_exp0 = time.perf_counter()
-        self._expression_analyzer.analyze_frames(frames, video_frames_bgr, meta.fps)
-        timings["expression_ms"] = round((time.perf_counter() - t_exp0) * 1000.0, 2)
+        if cfg.subject_priority != "human_only":
+            report("hoi", 0.69, "Analyzing hand-object interaction")
+            t_hoi0 = time.perf_counter()
+            self._hoi_analyzer.analyze_frames(frames, video_frames_bgr, meta.fps)
+            timings["hoi_ms"] = round((time.perf_counter() - t_hoi0) * 1000.0, 2)
 
-        t_hoi0 = time.perf_counter()
-        self._hoi_analyzer.analyze_frames(frames, video_frames_bgr, meta.fps)
-        timings["hoi_ms"] = round((time.perf_counter() - t_hoi0) * 1000.0, 2)
-
-        report("planners", 0.76, "Optimizing Smart Director & 4 camera planners")
+        report("planners", 0.76, "Optimizing Smart Director & camera trajectories")
         planners = get_all_planners()
         trajectories: dict[str, PlannerTrajectory] = {}
         decisions_by_planner: dict[str, list] = {}
@@ -268,10 +288,11 @@ class ReframingPipeline:
 
         selected_decisions = decisions_by_planner.get(cfg.planner) or decisions_by_planner["l1_optimal"]
         highlights = detect_highlights(frames=frames, decisions=selected_decisions, meta=meta)
+        keep_segs, trim_s, trim_e, trimmed_dur = self._resolve_clip_timing(frames, meta, cfg)
 
         render_ms = 0.0
         if render_video:
-            report("render", 0.84, f"Rendering {cfg.aspect_ratio} MP4 ({cfg.planner})")
+            report("render", 0.84, f"Rendering {cfg.aspect_ratio} MP4 ({cfg.export_resolution})")
             tr0 = time.perf_counter()
             render_reframed_video(
                 video_path=src_path,
@@ -280,6 +301,9 @@ class ReframingPipeline:
                 aspect_ratio=cfg.aspect_ratio,
                 export_resolution=cfg.export_resolution,
                 split_active_border=cfg.split_active_border,
+                start_sec=trim_s,
+                end_sec=trim_e,
+                keep_segments=keep_segs if cfg.clip_mode == "remove_silence" else None,
             )
             render_ms = round((time.perf_counter() - tr0) * 1000.0, 2)
             timings["render_ffmpeg_ms"] = render_ms
@@ -312,6 +336,8 @@ class ReframingPipeline:
         report("completed", 1.0, "Pipeline complete")
         return AnalysisPayload(
             job_id=job_id,
+            original_filename=orig_name,
+            created_at=datetime.now(timezone.utc).isoformat(),
             meta=meta,
             config=cfg,
             shots=shots,
@@ -319,6 +345,8 @@ class ReframingPipeline:
             trajectories=trajectories,
             vlm_judge=vlm_result,
             highlights=highlights,
+            keep_segments=keep_segs,
+            trimmed_duration_sec=trimmed_dur,
         )
 
     def replan_from_analysis(
@@ -328,9 +356,10 @@ class ReframingPipeline:
         output_path: str | Path,
         new_config: PlannerConfig,
     ) -> AnalysisPayload:
-        """Instantly re-plan camera trajectories and re-render from cached perception frames."""
+        """Instantly re-plan camera trajectories & re-render MP4 from cached perception frames."""
         src_path = Path(input_path)
         dst_path = Path(output_path)
+        eff_cfg = resolve_preset_config(new_config)
 
         t0 = time.perf_counter()
         planners = get_all_planners()
@@ -344,22 +373,28 @@ class ReframingPipeline:
                 frames=analysis.frames,
                 shots=analysis.shots,
                 meta=analysis.meta,
-                config=new_config,
+                config=eff_cfg,
             )
             timings[f"planner_{p_name}_ms"] = round((time.perf_counter() - tp0) * 1000.0, 2)
             decisions_by_planner[p_name] = decisions
 
-        selected_decisions = decisions_by_planner.get(new_config.planner) or decisions_by_planner["l1_optimal"]
+        selected_decisions = decisions_by_planner.get(eff_cfg.planner) or decisions_by_planner["l1_optimal"]
         highlights = detect_highlights(frames=analysis.frames, decisions=selected_decisions, meta=analysis.meta)
+        keep_segs, trim_s, trim_e, trimmed_dur = self._resolve_clip_timing(
+            analysis.frames, analysis.meta, eff_cfg
+        )
 
         tr0 = time.perf_counter()
         render_reframed_video(
             video_path=src_path,
             decisions=selected_decisions,
             out_path=dst_path,
-            aspect_ratio=new_config.aspect_ratio,
-            export_resolution=new_config.export_resolution,
-            split_active_border=new_config.split_active_border,
+            aspect_ratio=eff_cfg.aspect_ratio,
+            export_resolution=eff_cfg.export_resolution,
+            split_active_border=eff_cfg.split_active_border,
+            start_sec=trim_s,
+            end_sec=trim_e,
+            keep_segments=keep_segs if eff_cfg.clip_mode == "remove_silence" else None,
         )
         timings["render_ffmpeg_ms"] = round((time.perf_counter() - tr0) * 1000.0, 2)
 
@@ -382,11 +417,15 @@ class ReframingPipeline:
 
         return AnalysisPayload(
             job_id=analysis.job_id,
+            original_filename=analysis.original_filename,
+            created_at=analysis.created_at,
             meta=analysis.meta,
-            config=new_config,
+            config=eff_cfg,
             shots=analysis.shots,
             frames=analysis.frames,
             trajectories=trajectories,
             vlm_judge=analysis.vlm_judge,
             highlights=highlights,
+            keep_segments=keep_segs,
+            trimmed_duration_sec=trimmed_dur,
         )

@@ -24,6 +24,7 @@ from cinecrop.config import (
     WEIGHTS_DIR,
     get_settings,
 )
+from cinecrop.planners.presets import CLIP_MODE_DEFINITIONS, PRESET_DEFINITIONS, resolve_preset_config
 from cinecrop.schemas import AnalysisPayload, PlannerConfig, SegmentOverride
 
 app = FastAPI(title="CineCrop API", version="0.1.0")
@@ -47,6 +48,8 @@ class JobRecord:
     output_path: Path
     analysis_path: Path
     config: PlannerConfig
+    original_filename: str = "video.mp4"
+    created_at: str = ""
     status: str = "queued"
     stage: str = "queued"
     progress: float = 0.0
@@ -90,6 +93,8 @@ class JobRecord:
     def to_status_dict(self) -> dict[str, Any]:
         return {
             "job_id": self.job_id,
+            "original_filename": self.original_filename,
+            "created_at": self.created_at,
             "status": self.status,
             "stage": self.stage,
             "progress": self.progress,
@@ -242,6 +247,7 @@ def _run_job_worker(record: JobRecord) -> None:
             output_path=record.output_path,
             config=record.config,
             job_id=record.job_id,
+            original_filename=record.original_filename,
             progress_cb=on_progress,
         )
 
@@ -289,7 +295,6 @@ def health() -> dict[str, Any]:
         "yolo_onnx": (WEIGHTS_DIR / "yolo11n.onnx").is_file(),
         "light_asd_onnx": (WEIGHTS_DIR / "light_asd.onnx").is_file(),
         "mediapipe_available": mp_avail,
-        "face_landmarker_task": (WEIGHTS_DIR / "face_landmarker.task").is_file(),
         "hand_landmarker_task": (WEIGHTS_DIR / "hand_landmarker.task").is_file(),
         "vertex_adc": _has_vertex_adc(),
         "gemini_api_key": bool(settings.gemini_api_key),
@@ -313,6 +318,98 @@ def stream_sample_video(sample_id: str, request: Request) -> StreamingResponse:
     return _stream_video_range(sample_path, request)
 
 
+@app.get("/api/presets")
+def list_presets() -> dict[str, Any]:
+    """Return fixed-parameter framing presets and clipping modes."""
+    return {
+        "presets": [
+            {k: v for k, v in p.items() if k != "params"}
+            for p in PRESET_DEFINITIONS
+        ],
+        "clip_modes": CLIP_MODE_DEFINITIONS,
+    }
+
+
+@app.get("/api/jobs")
+def list_jobs() -> dict[str, Any]:
+    """List persisted completed jobs on disk plus active in-memory jobs, newest first."""
+    items_by_id: dict[str, dict[str, Any]] = {}
+
+    if JOBS_DIR.is_dir():
+        for job_dir in JOBS_DIR.iterdir():
+            if not job_dir.is_dir():
+                continue
+            analysis_path = job_dir / "analysis.json"
+            if not analysis_path.is_file():
+                continue
+            try:
+                data = json.loads(analysis_path.read_text(encoding="utf-8"))
+                jid = str(data.get("job_id") or job_dir.name)
+                cfg = data.get("config", {})
+                meta = data.get("meta", {})
+                items_by_id[jid] = {
+                    "job_id": jid,
+                    "original_filename": data.get("original_filename") or "video.mp4",
+                    "created_at": data.get("created_at") or "",
+                    "status": "completed",
+                    "duration_sec": meta.get("duration_sec", 0.0),
+                    "trimmed_duration_sec": data.get("trimmed_duration_sec"),
+                    "aspect_ratio": cfg.get("aspect_ratio", "9:16"),
+                    "export_resolution": cfg.get("export_resolution", "standard"),
+                    "preset_mode": cfg.get("preset_mode", "podcast_smart"),
+                    "clip_mode": cfg.get("clip_mode", "full"),
+                    "original_url": f"/api/jobs/{jid}/video/original",
+                    "reframed_url": (
+                        f"/api/jobs/{jid}/video/reframed"
+                        if (job_dir / "reframed.mp4").is_file()
+                        else None
+                    ),
+                }
+            except Exception:
+                continue
+
+    with _JOBS_LOCK:
+        for jid, rec in _JOBS.items():
+            if jid not in items_by_id:
+                items_by_id[jid] = {
+                    "job_id": jid,
+                    "original_filename": rec.original_filename,
+                    "created_at": rec.created_at,
+                    "status": rec.status,
+                    "duration_sec": 0.0,
+                    "trimmed_duration_sec": None,
+                    "aspect_ratio": rec.config.aspect_ratio,
+                    "export_resolution": rec.config.export_resolution,
+                    "preset_mode": rec.config.preset_mode,
+                    "clip_mode": rec.config.clip_mode,
+                    "original_url": f"/api/jobs/{jid}/video/original",
+                    "reframed_url": (
+                        f"/api/jobs/{jid}/video/reframed"
+                        if rec.status == "completed" and rec.output_path.exists()
+                        else None
+                    ),
+                }
+
+    ordered = sorted(
+        items_by_id.values(),
+        key=lambda x: str(x.get("created_at") or ""),
+        reverse=True,
+    )
+    return {"jobs": ordered}
+
+
+@app.delete("/api/jobs/{job_id}")
+def delete_job(job_id: str) -> dict[str, Any]:
+    """Delete a saved job and its media files from disk."""
+    with _JOBS_LOCK:
+        _JOBS.pop(job_id, None)
+    job_dir = JOBS_DIR / job_id
+    if not job_dir.is_dir():
+        raise HTTPException(status_code=404, detail=f"Job '{job_id}' not found")
+    shutil.rmtree(job_dir, ignore_errors=True)
+    return {"deleted": True, "job_id": job_id}
+
+
 @app.post("/api/jobs")
 async def create_job(
     file: UploadFile | None = File(default=None),
@@ -320,15 +417,18 @@ async def create_job(
     planner: str = Form(default="l1_optimal"),
     asd_mode: str = Form(default="light_asd"),
     aspect_ratio: str = Form(default="9:16"),
+    preset_mode: str | None = Form(default="podcast_smart"),
+    clip_mode: str = Form(default="full"),
+    clip_start_sec: float | None = Form(default=None),
+    clip_end_sec: float | None = Form(default=None),
     enable_split_screen: bool = Form(default=True),
     enable_vlm_judge: bool = Form(default=False),
     director_mode: str = Form(default="auto_director"),
     zoom_style: str = Form(default="smooth_cinematic"),
-    max_zoom: float = Form(default=1.35),
-    subject_priority: str = Form(default="auto_hoi"),
-    dominance_bias: float = Form(default=0.60),
-    reaction_sensitivity: float = Form(default=0.65),
-    split_tendency: float = Form(default=0.55),
+    max_zoom: float = Form(default=1.25),
+    subject_priority: str = Form(default="human_only"),
+    dominance_bias: float = Form(default=0.65),
+    split_tendency: float = Form(default=0.58),
     wide_fallback: bool = Form(default=True),
     split_active_border: bool = Form(default=True),
     export_resolution: str = Form(default="standard"),
@@ -336,16 +436,22 @@ async def create_job(
     segment_overrides_json: str | None = Form(default=None),
 ) -> dict[str, Any]:
     """Create and launch a background reframing job from an uploaded file or sample_id."""
+    from datetime import datetime, timezone
+
     try:
         overrides: list[SegmentOverride] = []
         if segment_overrides_json:
             raw_ov = json.loads(segment_overrides_json)
             if isinstance(raw_ov, list):
                 overrides = [SegmentOverride(**item) for item in raw_ov]
-        config = PlannerConfig(
+        raw_cfg = PlannerConfig(
             planner=planner,  # type: ignore[arg-type]
             asd_mode=asd_mode,  # type: ignore[arg-type]
             aspect_ratio=aspect_ratio,  # type: ignore[arg-type]
+            preset_mode=preset_mode if preset_mode else None,  # type: ignore[arg-type]
+            clip_mode=clip_mode,  # type: ignore[arg-type]
+            clip_start_sec=clip_start_sec,
+            clip_end_sec=clip_end_sec,
             enable_split_screen=enable_split_screen,
             enable_vlm_judge=enable_vlm_judge,
             director_mode=director_mode,  # type: ignore[arg-type]
@@ -353,7 +459,6 @@ async def create_job(
             max_zoom=max_zoom,
             subject_priority=subject_priority,  # type: ignore[arg-type]
             dominance_bias=dominance_bias,
-            reaction_sensitivity=reaction_sensitivity,
             split_tendency=split_tendency,
             wide_fallback=wide_fallback,
             split_active_border=split_active_border,
@@ -361,6 +466,7 @@ async def create_job(
             pinned_track_id=pinned_track_id,
             segment_overrides=overrides,
         )
+        config = resolve_preset_config(raw_cfg)
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f"Invalid PlannerConfig: {exc}") from exc
 
@@ -374,7 +480,9 @@ async def create_job(
     output_path = job_dir / "reframed.mp4"
     analysis_path = job_dir / "analysis.json"
 
+    orig_filename = "video.mp4"
     if file is not None:
+        orig_filename = Path(file.filename or "upload.mp4").name
         with input_path.open("wb") as out_f:
             while True:
                 chunk = await file.read(1024 * 1024)
@@ -385,6 +493,7 @@ async def create_job(
         sample_path = _resolve_sample_path(sample_id or "")
         if sample_path is None:
             raise HTTPException(status_code=404, detail=f"Sample '{sample_id}' not found")
+        orig_filename = sample_path.name
         shutil.copy2(sample_path, input_path)
 
     record = JobRecord(
@@ -394,6 +503,8 @@ async def create_job(
         output_path=output_path,
         analysis_path=analysis_path,
         config=config,
+        original_filename=orig_filename,
+        created_at=datetime.now(timezone.utc).isoformat(),
     )
     record.push_event(
         status="queued",
@@ -430,6 +541,8 @@ def _get_job_or_404(job_id: str) -> JobRecord:
             output_path=job_dir / "reframed.mp4",
             analysis_path=analysis_path,
             config=cfg,
+            original_filename=data.get("original_filename") or "video.mp4",
+            created_at=data.get("created_at") or "",
             status="completed",
             stage="completed",
             progress=1.0,
@@ -572,13 +685,15 @@ def export_highlight_clip(job_id: str, body: dict[str, Any]) -> JSONResponse:
     traj = cached.trajectories.get(cached.config.planner) or next(iter(cached.trajectories.values()))
     clip_filename = f"clip_{clip_id}.mp4"
     clip_path = record.job_dir / clip_filename
+    aspect = str(body.get("aspect_ratio") or cached.config.aspect_ratio)
+    res_preset = str(body.get("export_resolution") or cached.config.export_resolution)
 
     render_reframed_video(
         video_path=record.input_path,
         decisions=traj.decisions,
         out_path=clip_path,
-        aspect_ratio=cached.config.aspect_ratio,
-        export_resolution=cached.config.export_resolution,
+        aspect_ratio=aspect,
+        export_resolution=res_preset,
         split_active_border=cached.config.split_active_border,
         start_sec=start_sec,
         end_sec=end_sec,

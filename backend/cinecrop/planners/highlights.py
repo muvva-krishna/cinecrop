@@ -1,4 +1,4 @@
-"""Auto Viral Hook / Highlight Detector scoring audio energy, reactions, dialogue turns, and HOI."""
+"""Auto Viral Hook / Highlight Detector for podcasts & short-form clipping."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def detect_highlights(
     decisions: list[CameraFrameDecision],
     meta: VideoMeta,
 ) -> list[HighlightClip]:
-    """Identify top non-overlapping engaging segments suitable for Reels/Shorts."""
+    """Identify top non-overlapping high-engagement podcast segments for Reels/Shorts."""
     if not frames or meta.duration_sec <= 1.0:
         return []
 
@@ -31,8 +31,8 @@ def detect_highlights(
     n_sec = max(1, int(np.ceil(duration)))
 
     audio_bins = np.zeros(n_sec, dtype=np.float64)
-    expr_bins = np.zeros(n_sec, dtype=np.float64)
     turn_bins = np.zeros(n_sec, dtype=np.float64)
+    overlap_bins = np.zeros(n_sec, dtype=np.float64)
     hoi_bins = np.zeros(n_sec, dtype=np.float64)
     counts = np.zeros(n_sec, dtype=np.float64)
 
@@ -47,15 +47,12 @@ def detect_highlights(
         persons = [t for t in fp.tracks if t.label == "person"]
         objs = [t for t in fp.tracks if t.label != "person"]
 
-        max_expr = max((t.expression_score for t in persons), default=0.0)
-        expr_bins[sec_idx] = max(expr_bins[sec_idx], max_expr)
-
         max_hoi = max((t.hoi_score for t in objs), default=0.0)
         hoi_bins[sec_idx] = max(hoi_bins[sec_idx], max_hoi)
 
         spks = [t for t in persons if t.is_speaking or t.asd_score >= 0.45]
         if len(spks) >= 2:
-            turn_bins[sec_idx] += 0.6
+            overlap_bins[sec_idx] += 1.0
         if spks:
             top_id = max(spks, key=lambda t: t.asd_score).track_id
             if prev_spk is not None and top_id != prev_spk:
@@ -64,10 +61,16 @@ def detect_highlights(
 
     valid = counts > 0
     audio_bins[valid] /= counts[valid]
-    turn_bins = np.clip(turn_bins / 3.0, 0.0, 1.0)
+    overlap_bins[valid] /= counts[valid]
+    turn_bins = np.clip(turn_bins / 2.5, 0.0, 1.0)
 
-    # Combined per-second engagement score
-    sec_scores = 0.35 * audio_bins + 0.30 * expr_bins + 0.20 * turn_bins + 0.15 * hoi_bins
+    # Podcast engagement score: vocal energy + rapid turn-taking/debate + continuity + HOI
+    sec_scores = (
+        0.45 * audio_bins
+        + 0.30 * np.clip(turn_bins + 0.6 * overlap_bins, 0.0, 1.0)
+        + 0.15 * hoi_bins
+        + 0.10 * (audio_bins > 0.25).astype(np.float64)
+    )
 
     if duration >= 45.0:
         cand_lengths = [15, 25, 35, 45]
@@ -88,8 +91,7 @@ def detect_highlights(
             e = s + win_len
             avg_s = float(np.mean(sec_scores[s:e]))
             peak_s = float(np.max(sec_scores[s:e]))
-            # Reward strong hooks (high average + strong peak)
-            hook_score = 0.60 * avg_s + 0.40 * peak_s
+            hook_score = 0.65 * avg_s + 0.35 * peak_s
             candidates.append((hook_score, s, e))
 
     if not candidates:
@@ -107,18 +109,18 @@ def detect_highlights(
             continue
 
         reasons: list[str] = []
+        if float(np.mean(overlap_bins[s:e])) >= 0.18:
+            reasons.append("Heated Debate")
         if float(np.mean(audio_bins[s:e])) >= 0.40:
-            reasons.append("High Energy Speech")
-        if float(np.max(expr_bins[s:e])) >= 0.42:
-            reasons.append("Reaction Spike")
-        if float(np.mean(turn_bins[s:e])) >= 0.25:
+            reasons.append("High Energy Hook")
+        if float(np.mean(turn_bins[s:e])) >= 0.20:
             reasons.append("Fast Back-and-Forth")
         if float(np.max(hoi_bins[s:e])) >= 0.35:
-            reasons.append("Product Interaction")
+            reasons.append("Product Demo")
         if not reasons:
-            reasons.append("Engaging Moment")
+            reasons.append("Continuous Speech")
 
-        title = f"Hook #{len(selected) + 1}: {reasons[0]}"
+        title = f"Moment #{len(selected) + 1}: {reasons[0]}"
         selected.append(
             HighlightClip(
                 clip_id=f"clip_{len(selected) + 1}",

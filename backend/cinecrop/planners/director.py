@@ -1,4 +1,4 @@
-"""Viterbi / HMM Smart Director for multi-speaker, reaction, HOI, and wide-blur cinematography."""
+"""Viterbi / HMM Smart Director for multi-speaker, HOI, and wide-blur cinematography."""
 
 from __future__ import annotations
 
@@ -10,23 +10,12 @@ import numpy as np
 from cinecrop.schemas import FramePerception, PlannerConfig, SegmentOverride, TrackedSubject
 
 STATE_SINGLE_PRIMARY = 0
-STATE_REACTION_CUTAWAY = 1
-STATE_SPLIT_TWO_SPEAKERS = 2
-STATE_HOI_JOINT = 3
-STATE_HOI_OBJECT_HERO = 4
-STATE_HOI_SPLIT = 5
-STATE_WIDE_BLUR = 6
-NUM_STATES = 7
-
-STATE_LABELS: dict[int, str] = {
-    STATE_SINGLE_PRIMARY: "Active Speaker",
-    STATE_REACTION_CUTAWAY: "Reaction Cutaway",
-    STATE_SPLIT_TWO_SPEAKERS: "2-Speaker Split",
-    STATE_HOI_JOINT: "Human + Object",
-    STATE_HOI_OBJECT_HERO: "Product Focus",
-    STATE_HOI_SPLIT: "Presenter + Object Split",
-    STATE_WIDE_BLUR: "Wide Context Blur",
-}
+STATE_SPLIT_TWO_SPEAKERS = 1
+STATE_HOI_JOINT = 2
+STATE_HOI_OBJECT_HERO = 3
+STATE_HOI_SPLIT = 4
+STATE_WIDE_BLUR = 5
+NUM_STATES = 6
 
 
 @dataclass
@@ -45,6 +34,37 @@ def _person_anchor(tr: TrackedSubject):
     return tr.face_bbox if tr.face_bbox is not None else tr.bbox
 
 
+def _smooth_asd_scores(frames: list[FramePerception], fps: float) -> dict[int, list[float]]:
+    """Apply ~0.4s centered moving average on per-track ASD scores to suppress brief blips."""
+    n = len(frames)
+    if n == 0:
+        return {}
+    half_win = max(1, int(round(0.20 * max(fps, 1.0))))
+    raw_by_tid: dict[int, dict[int, float]] = defaultdict(dict)
+    for i, fp in enumerate(frames):
+        for tr in fp.tracks:
+            if tr.label == "person":
+                raw_by_tid[tr.track_id][i] = float(tr.asd_score)
+
+    smoothed: dict[int, list[float]] = {}
+    for tid, pos_map in raw_by_tid.items():
+        arr = np.zeros(n, dtype=np.float64)
+        present = np.zeros(n, dtype=bool)
+        for i, val in pos_map.items():
+            arr[i] = val
+            present[i] = True
+        out = [0.0] * n
+        for i in range(n):
+            if not present[i]:
+                continue
+            s = max(0, i - half_win)
+            e = min(n, i + half_win + 1)
+            mask = present[s:e]
+            out[i] = float(np.mean(arr[s:e][mask])) if np.any(mask) else arr[i]
+        smoothed[tid] = out
+    return smoothed
+
+
 def compute_conversation_dynamics(
     frames: list[FramePerception],
     fps: float,
@@ -56,18 +76,18 @@ def compute_conversation_dynamics(
 
     win = max(5, int(round(4.0 * max(fps, 1.0))))
     n = len(frames)
+    smoothed_asd = _smooth_asd_scores(frames, fps)
 
-    # Pre-index per-frame per-track speaking energy
     frame_energy: list[dict[int, float]] = []
-    for fp in frames:
+    for i, fp in enumerate(frames):
         emap: dict[int, float] = {}
         vad_scale = 0.40 + 0.60 * float(fp.vad_prob)
         for tr in fp.tracks:
             if tr.label == "person":
-                emap[tr.track_id] = float(tr.asd_score) * vad_scale
+                s_asd = smoothed_asd.get(tr.track_id, [tr.asd_score] * n)[i]
+                emap[tr.track_id] = s_asd * vad_scale
         frame_energy.append(emap)
 
-    # Rolling dominance over [i - win + 1, i]
     rolling_sums: dict[int, float] = defaultdict(float)
     for i in range(n):
         for tid, val in frame_energy[i].items():
@@ -82,15 +102,15 @@ def compute_conversation_dynamics(
         scored: list[tuple[float, TrackedSubject]] = []
         for tr in fp.tracks:
             if tr.label == "person":
+                s_asd = smoothed_asd.get(tr.track_id, [tr.asd_score] * n)[i]
                 dom = (rolling_sums.get(tr.track_id, 0.0) / total_e) if total_e > 0.25 else 0.0
                 tr.dominance_score = round(float(np.clip(dom, 0.0, 1.0)), 4)
                 ref = _person_anchor(tr)
                 area_term = min(1.0, ref.w * ref.h * 12.0)
                 rank_score = (
-                    1.65 * tr.asd_score
+                    1.75 * s_asd
                     + (0.85 if tr.is_speaking else 0.0)
                     + (0.85 * config.dominance_bias + 0.15) * tr.dominance_score
-                    + (0.95 * config.reaction_sensitivity + 0.20) * tr.expression_score
                     + (0.35 if tr.face_bbox is not None else 0.0)
                     + 0.25 * area_term
                 )
@@ -129,18 +149,15 @@ def solve_director_states(
     if n == 0:
         return []
 
-    # Track speaker switches in a rolling ~6s window for balanced dialogue detection
     turn_win = max(6, int(round(6.0 * max(fps, 1.0))))
     top_speaker_ids: list[int | None] = []
     for fp in shot_frames:
         spks = [t for t in fp.tracks if t.label == "person" and (t.is_speaking or t.asd_score >= 0.45)]
         if spks:
-            best_s = max(spks, key=lambda t: t.asd_score)
-            top_speaker_ids.append(best_s.track_id)
+            top_speaker_ids.append(max(spks, key=lambda t: t.asd_score).track_id)
         else:
             top_speaker_ids.append(None)
 
-    # If speaker_lock without pinned_track_id, find shot-level most dominant speaker
     shot_lock_tid: int | None = config.pinned_track_id
     if config.director_mode == "speaker_lock" and shot_lock_tid is None:
         dom_totals: dict[int, float] = defaultdict(float)
@@ -153,8 +170,6 @@ def solve_director_states(
 
     emit = np.full((n, NUM_STATES), -12.0, dtype=np.float64)
     frame_meta: list[dict[str, object]] = []
-
-    reaction_thresh = 0.72 - 0.35 * float(config.reaction_sensitivity)
 
     for i, fp in enumerate(shot_frames):
         persons = sorted(
@@ -181,7 +196,6 @@ def solve_director_states(
             else None
         )
 
-        # Primary person for SINGLE_PRIMARY
         primary_person = dominant_person
         if config.pinned_track_id is not None:
             pinned = next((p for p in fp.tracks if p.track_id == config.pinned_track_id), None)
@@ -192,23 +206,14 @@ def solve_director_states(
             if locked is not None:
                 primary_person = locked
 
-        # Listener showing sudden expression deviation
-        listener_reactor: TrackedSubject | None = None
-        if len(persons) >= 2 and primary_person is not None:
-            non_prim = [p for p in persons if p.track_id != primary_person.track_id]
-            if non_prim:
-                cand = max(non_prim, key=lambda p: p.expression_score)
-                if cand.expression_score >= reaction_thresh:
-                    listener_reactor = cand
-
-        # Rapid back-and-forth dialogue check
         w_start = max(0, i - turn_win + 1)
         seq = [tid for tid in top_speaker_ids[w_start : i + 1] if tid is not None]
         switches = sum(1 for k in range(1, len(seq)) if seq[k] != seq[k - 1])
         is_rapid_turn = switches >= 2 and len(set(seq)) >= 2
-        is_overlap = len(active_speakers) >= 2 and (fp.vad_prob >= 0.15 or all(p.asd_score >= 0.48 for p in active_speakers[:2]))
+        is_overlap = len(active_speakers) >= 2 and (
+            fp.vad_prob >= 0.15 or all(p.asd_score >= 0.48 for p in active_speakers[:2])
+        )
 
-        # Top-2 separation check
         top2_separated = False
         if len(persons) >= 2:
             b1 = _person_anchor(persons[0])
@@ -223,49 +228,29 @@ def solve_director_states(
             if (max(xs) - min(xs)) > crop_w * 1.55 and len(active_speakers) >= 2:
                 three_plus_wide = True
 
-        # Top foreground HOI object
         top_hoi_obj: TrackedSubject | None = None
         if objects and config.subject_priority != "human_only":
             cand_obj = objects[0]
             if cand_obj.hoi_score >= 0.25 or config.subject_priority == "object_focus":
                 top_hoi_obj = cand_obj
 
-        # --- Compute state emission scores ---
         # 0: SINGLE_PRIMARY
         emit[i, STATE_SINGLE_PRIMARY] = 1.25 + 0.85 * config.dominance_bias
         if primary_person is not None and primary_person.is_speaking and not is_overlap:
             emit[i, STATE_SINGLE_PRIMARY] += 0.55
 
-        # 1: REACTION_CUTAWAY
-        if listener_reactor is not None:
-            speaker_low_intensity = (
-                primary_person is None
-                or not primary_person.is_speaking
-                or fp.vad_prob < 0.45
-                or fp.audio_rms < 0.025
-            )
-            if speaker_low_intensity:
-                emit[i, STATE_REACTION_CUTAWAY] = (
-                    1.65 + 1.50 * config.reaction_sensitivity + 1.40 * listener_reactor.expression_score
-                )
-            else:
-                emit[i, STATE_REACTION_CUTAWAY] = 0.60 + 0.80 * config.reaction_sensitivity
-
-        # 2: SPLIT_TWO_SPEAKERS
+        # 1: SPLIT_TWO_SPEAKERS
         if len(persons) >= 2:
             s_split = -0.35 + 1.35 * config.split_tendency
             if is_overlap:
-                s_split += 2.25
+                s_split += 2.35
             if is_rapid_turn:
-                s_split += 1.75
-            if listener_reactor is not None and primary_person is not None and primary_person.is_speaking and fp.vad_prob >= 0.40:
-                # High-intensity dominant speaker + listener reaction -> split-screen
-                s_split += 1.65 * config.reaction_sensitivity + 1.15
+                s_split += 1.85
             if not top2_separated and config.director_mode != "split_screen_only":
                 s_split -= 1.0
             emit[i, STATE_SPLIT_TWO_SPEAKERS] = s_split
 
-        # 3, 4, 5: HOI states
+        # 2, 3, 4: HOI states
         if top_hoi_obj is not None:
             if primary_person is not None:
                 p_box = _person_anchor(primary_person)
@@ -283,13 +268,13 @@ def solve_director_states(
             elif config.subject_priority == "human_object_split":
                 emit[i, STATE_HOI_SPLIT] += 3.20
 
-        # 6: WIDE_BLUR
+        # 5: WIDE_BLUR
         if config.wide_fallback:
             emit[i, STATE_WIDE_BLUR] = 3.25 if three_plus_wide else -2.50
         else:
             emit[i, STATE_WIDE_BLUR] = -1e6
 
-        # Apply Director Mode & Subject Priority constraints
+        # Mode constraints
         if not config.enable_split_screen or config.director_mode == "pan_zoom_only":
             emit[i, STATE_SPLIT_TWO_SPEAKERS] = -1e6
             emit[i, STATE_HOI_SPLIT] = -1e6
@@ -300,12 +285,7 @@ def solve_director_states(
                 emit[i, STATE_HOI_SPLIT] += 6.0
         elif config.director_mode == "speaker_lock":
             emit[i, STATE_SINGLE_PRIMARY] += 8.0
-            emit[i, STATE_REACTION_CUTAWAY] = -1e6
             emit[i, STATE_SPLIT_TWO_SPEAKERS] = -1e6
-        elif config.director_mode == "reaction_aware" and listener_reactor is not None:
-            emit[i, STATE_REACTION_CUTAWAY] += 1.25
-            if config.enable_split_screen and len(persons) >= 2:
-                emit[i, STATE_SPLIT_TWO_SPEAKERS] += 1.10
 
         if config.subject_priority == "human_only":
             emit[i, STATE_HOI_JOINT] = -1e6
@@ -316,14 +296,12 @@ def solve_director_states(
             {
                 "persons": persons,
                 "primary_person": primary_person,
-                "listener_reactor": listener_reactor,
                 "top_hoi_obj": top_hoi_obj,
                 "is_overlap": is_overlap,
                 "is_rapid_turn": is_rapid_turn,
             }
         )
 
-    # Viterbi decoding with transition penalty for shot stability (Leake et al.)
     trans_pen = 3.2 * max(0.5, min(2.0, fps / 25.0))
     dp = np.zeros((n, NUM_STATES), dtype=np.float64)
     back = np.zeros((n, NUM_STATES), dtype=np.int32)
@@ -332,7 +310,7 @@ def solve_director_states(
     for i in range(1, n):
         for s in range(NUM_STATES):
             scores = dp[i - 1] - trans_pen
-            scores[s] = dp[i - 1, s]  # zero penalty to stay in same state
+            scores[s] = dp[i - 1, s]
             best_prev = int(np.argmax(scores))
             dp[i, s] = emit[i, s] + float(scores[best_prev])
             back[i, s] = best_prev
@@ -342,14 +320,12 @@ def solve_director_states(
     for i in range(n - 2, -1, -1):
         states[i] = int(back[i + 1, states[i + 1]])
 
-    # Build FrameDirectorDecision list + apply SegmentOverrides
     decisions: list[FrameDirectorDecision] = []
     for i, fp in enumerate(shot_frames):
         st = states[i]
         meta_i = frame_meta[i]
         persons: list[TrackedSubject] = meta_i["persons"]  # type: ignore[assignment]
         primary_person: TrackedSubject | None = meta_i["primary_person"]  # type: ignore[assignment]
-        listener_reactor: TrackedSubject | None = meta_i["listener_reactor"]  # type: ignore[assignment]
         top_hoi_obj: TrackedSubject | None = meta_i["top_hoi_obj"]  # type: ignore[assignment]
 
         ov = _find_override(fp.timestamp_sec, config.segment_overrides)
@@ -364,26 +340,20 @@ def solve_director_states(
 
         if forced_tid is not None:
             forced_trk = next((t for t in fp.tracks if t.track_id == forced_tid), None)
-            if forced_trk is not None and st in (STATE_SINGLE_PRIMARY, STATE_REACTION_CUTAWAY):
+            if forced_trk is not None and st == STATE_SINGLE_PRIMARY:
                 primary_person = forced_trk
-                st = STATE_SINGLE_PRIMARY
 
-        # Resolve mode, track IDs, active panel flags, and human-readable reason
         if st == STATE_SPLIT_TWO_SPEAKERS and len(persons) >= 2:
             p1, p2 = persons[0], persons[1]
-            # Order left-to-right so top/bottom panels remain spatially consistent
             b1 = _person_anchor(p1)
             b2 = _person_anchor(p2)
             if b1.cx > b2.cx:
                 p1, p2 = p2, p1
-            flags = [
-                bool(p1.is_speaking or p1.expression_score >= reaction_thresh),
-                bool(p2.is_speaking or p2.expression_score >= reaction_thresh),
-            ]
+            flags = [bool(p1.is_speaking), bool(p2.is_speaking)]
             reason = (
                 "Overlap Split"
                 if meta_i["is_overlap"]
-                else ("Dialogue Split" if meta_i["is_rapid_turn"] else "Reaction Split")
+                else ("Dialogue Split" if meta_i["is_rapid_turn"] else "2-Speaker Split")
             )
             decisions.append(
                 FrameDirectorDecision(
@@ -415,19 +385,7 @@ def solve_director_states(
                     primary_track_id=primary_person.track_id if primary_person else None,
                     secondary_track_id=None,
                     panel_active_flags=[],
-                    reason="Wide Multi-Subject Blur",
-                )
-            )
-        elif st == STATE_REACTION_CUTAWAY and listener_reactor is not None:
-            lbl = listener_reactor.expression_label or "reaction"
-            decisions.append(
-                FrameDirectorDecision(
-                    state=st,
-                    mode="single",
-                    primary_track_id=listener_reactor.track_id,
-                    secondary_track_id=None,
-                    panel_active_flags=[True],
-                    reason=f"Reaction Cutaway ({lbl})",
+                    reason="Wide Multi-Speaker",
                 )
             )
         elif st == STATE_HOI_OBJECT_HERO and top_hoi_obj is not None:
@@ -449,14 +407,14 @@ def solve_director_states(
                     primary_track_id=primary_person.track_id,
                     secondary_track_id=top_hoi_obj.track_id,
                     panel_active_flags=[True],
-                    reason=f"Human + {top_hoi_obj.label}",
+                    reason=f"Presenter + {top_hoi_obj.label}",
                 )
             )
         else:
             tid = primary_person.track_id if primary_person is not None else (
                 top_hoi_obj.track_id if top_hoi_obj is not None else None
             )
-            reason = "Pinned Subject" if forced_tid is not None else "Active Speaker"
+            reason = "Locked Subject" if forced_tid is not None else "Active Speaker"
             decisions.append(
                 FrameDirectorDecision(
                     state=STATE_SINGLE_PRIMARY,

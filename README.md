@@ -1,51 +1,44 @@
 # CineCrop
 
-**AI Video Reframing, Active Speaker Detection & Smart Director Studio.**
+**AI Video Reframing, Active Speaker Detection & Podcast-to-Reels Studio.**
 
-CineCrop automatically transforms `16:9` widescreen videos into creator-ready vertical & social formats (`9:16`, `4:5`, `1:1`) — running **100% locally on CPU** with an interactive React Studio, instant trajectory re-planning, and viral hook clip export.
-
----
-
-## Key Features
-
-- **Smart Multi-Speaker Director (Viterbi / HMM)**:
-  - Continuously tracks and ranks all faces (`2, 3+`) by Active Speaker Detection (`Light-ASD`), rolling speech dominance, facial expression deviation, and visual prominence.
-  - Holds steady on the dominant speaker, triggers **Reaction Cutaways** or **2-Speaker Split-Screen** on listener facial expression spikes or overlapping speech, and falls back to **Blurred-Background Wide (`Wide Blur`)** when 3+ active speakers span wide.
-  - **5 Director Modes**: `Auto Smart Director`, `Pan & Zoom Only`, `Split-Screen Only`, `Speaker Lock`, and `Reaction-Aware`.
-- **Dynamic Pan & Zoom (`2D + Scale` L1-Optimal)**:
-  - `Smooth L1 Zoom`: Jointly optimizes `(x, y, zoom_scale)` via sparse linear programming (`scipy.optimize.linprog` HiGHS) with zero face clipping.
-  - `Creator Punch-In`: Snappy `1.18x–1.28x` emphasis zooms on vocal peaks and reactions.
-  - `Off (Pan Only)`: Classic horizontal reframing.
-- **Smart Human–Object Interaction (HOI)**:
-  - Filters static background furniture (`chair`, `couch`, `dining table`, `tv`) and uses conditional **MediaPipe Hands** + object motion/prominence to score actively demonstrated items.
-  - Supports `Auto HOI`, `Human Only`, `Object / Product Focus`, and `Human + Object Split`, plus **Click-to-Pin** on any tracked person or object directly in the video canvas.
-- **Content Creator / Reels Tools**:
-  - **Auto Viral Hook / Highlight Detector**: Scores the timeline by audio energy, expression spikes, speaker turns, and HOI activity to surface non-overlapping highlight clips with one-click trimmed MP4 export.
-  - **Pro Export & Split-Screen Polish**: `720p` (`540×960`) and `1080p HD` (`1080×1920`) exports, active-speaker highlight borders in split-screen, and interactive **Timeline Segment Overrides**.
-  - **Instant Re-Plan (`~2s`)**: Tweak Director Mode, tuning sliders, pins, or timeline overrides and re-render from cached perception data without re-running CV/ASD.
+CineCrop turns widescreen (`16:9`) podcasts, interviews, and product videos into vertical & social formats (`9:16`, `4:5`, `1:1`) — running **100% locally on CPU** with simple preset modes, automatic silence removal, viral moment clipping, and post-render quality switching.
 
 ---
 
-## Algorithms & Research Foundations
+## Simple Framing Modes (Fixed & Tuned)
 
-| Stage | Algorithm / Model | Role in CineCrop |
+- **Podcast Smart Cut**: Follows whoever is actively speaking with smooth cinematic framing, and automatically switches to 2-person split-screen during debates or rapid back-and-forth.
+- **Speaker Focus**: Always stays full-screen on the active speaker with smooth panning and punch-ins on vocal peaks. Never splits the screen.
+- **Split-Screen Co-Host**: Stacks the top 2 speakers vertically (top & bottom) with an active-speaker border so both hosts stay visible at all times.
+- **Product & Demo**: Tracks hands and foreground items while ignoring background furniture, framing both the presenter and the item being shown.
+
+## Intelligent Podcast Clipping Styles
+
+- **Full Video**: Reframe the entire uploaded video from start to finish.
+- **Remove Silence**: Automatically detects and jump-cuts dead-air pauses (`>0.65s`) with smooth audio micro-fades for high-retention Reels.
+- **Best Viral Moments**: Scores the video by vocal energy, turn-taking, and debate overlap to surface the top moments for 1-click MP4 export.
+- **Custom Trim**: Render only your chosen Start and End timestamps.
+
+## Post-Render Control & Persistence
+
+- Change **Resolution (`720p` ↔ `1080p Full HD`)**, **Aspect Ratio (`9:16`, `4:5`, `1:1`)**, **Framing Mode**, **Clipping Style**, or **Click-to-Pin** subject *after* rendering and apply in ~2 seconds without re-running CV.
+- Rendered videos stay saved per job on disk and auto-restore across browser refreshes.
+
+---
+
+## Algorithms & Architecture
+
+| Stage | Algorithm / Model | Role |
 | :--- | :--- | :--- |
-| **Shot Detection** | PySceneDetect `AdaptiveDetector` | Splits video at hard cuts so tracking and camera paths reset cleanly |
-| **Detection** | YuNet + YOLO11n (`onnxruntime`) | Dual-stage face, person, and 80-class COCO object detection |
-| **Tracking** | ByteTrack (8-state Kalman + Hungarian) | Preserves `track_id` across occlusions via IoU + HSV appearance |
-| **Active Speaker** | **Light-ASD** (CVPR 2023, ONNX) | Audio-visual sync scoring (`asd_score`) from face crops + 16 kHz MFCCs |
-| **Expression Spikes** | **MediaPipe Face Landmarker** (52 ARKit blendshapes) | Rolling z-score deviation detects `surprise`, `smile`, `skeptic` reactions |
-| **HOI Saliency** | **MediaPipe Hand Landmarker** + Clutter Filter | Scores hand-to-object proximity, motion, and presenter torso overlap |
-| **Shot Director** | **Viterbi / HMM Decoder** *(Leake et al., SIGGRAPH 2017)* | Smooth state transitions across single, reaction, split, HOI, and wide-blur |
-| **Camera Path** | **Sparse L1-Optimal LP** *(Grundmann et al., CVPR 2011)* | Minimizes velocity, acceleration, and jerk with soft box-inclusion bounds |
-| **Highlight Hooks** | Sliding-Window Engagement Scorer + NMS | Extracts top non-overlapping Reels segments |
-
----
-
-## Tech Stack
-
-- **Backend**: Python 3.12, FastAPI, Uvicorn, ONNX Runtime, MediaPipe (`0.10.x`), OpenCV, SciPy (`highs-ds`), PySceneDetect, FFmpeg
-- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS, Lucide Icons
+| **Shot Detection** | PySceneDetect `AdaptiveDetector` | Resets tracking & camera paths cleanly at hard cuts |
+| **Detection** | YuNet + YOLO11n (`onnxruntime`) | Face, person, and 80-class COCO object detection |
+| **Tracking** | ByteTrack (8-state Kalman + Hungarian) | Preserves `track_id` across occlusions via IoU + HSV |
+| **Active Speaker** | **Light-ASD** (CVPR 2023, ONNX) | Audio-visual sync scoring (`asd_score`) with 0.4s smoothing |
+| **HOI Saliency** | **MediaPipe Hand Landmarker** + Clutter Filter | Scores hand-to-object proximity (active in `Product & Demo`) |
+| **Shot Director** | **Viterbi / HMM Decoder** *(Leake et al., SIGGRAPH 2017)* | Smooth state transitions across single, split, HOI, and wide-blur |
+| **Camera Path** | **Sparse L1-Optimal LP** *(Grundmann et al., CVPR 2011)* | Joint `(x, y, zoom)` optimization with zero face clipping |
+| **Silence & Hooks** | Adaptive Noise Floor + Sliding-Window NMS | Cuts dead air and surfaces top podcast moments |
 
 ---
 
@@ -53,13 +46,8 @@ CineCrop automatically transforms `16:9` widescreen videos into creator-ready ve
 
 ### 1. Setup & Weights
 ```bash
-# Create backend venv, install CPU dependencies, and fetch sample clips
 make setup
-
-# Export Light-ASD ONNX weights
 make export-asd
-
-# Build frontend production bundle
 make build-frontend
 ```
 
@@ -85,21 +73,3 @@ wait
 ```
 
 Open **http://localhost:5173** in your browser (FastAPI backend runs on **http://localhost:8472**).
-
----
-
-## Key API Endpoints
-
-- `GET /api/health` — FFmpeg, ONNX weights, MediaPipe, and optional VLM Judge availability
-- `GET /api/samples` — List built-in sample clips from `data/samples/manifest.json`
-- `POST /api/jobs` — Upload a video or select `sample_id` to run perception, ASD, Smart Director, and rendering
-- `GET /api/jobs/{job_id}/events` — SSE live progress stream
-- `POST /api/jobs/{job_id}/replan` — Instant re-plan & re-render from cached `analysis.json`
-- `POST /api/jobs/{job_id}/export-clip` — Render and download a trimmed Viral Hook MP4 clip
-- `POST /api/benchmark/run` — Run the multi-planner benchmark suite
-
----
-
-## Configuration
-
-Copy `.env.example` to `.env` if you want to enable the optional **Gemini VLM Judge** (`GCP_PROJECT_ID` / `GEMINI_API_KEY`). All core CV perception, Light-ASD, MediaPipe expression/HOI analysis, L1 planning, and FFmpeg rendering run **100% locally on CPU** without cloud credentials.

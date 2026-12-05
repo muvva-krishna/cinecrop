@@ -10,7 +10,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from cinecrop.schemas import CameraFrameDecision, CropRect, VideoMeta
+from cinecrop.schemas import CameraFrameDecision, CropRect, TimeSegment, VideoMeta
 
 ASPECT_DIMENSIONS: dict[str, tuple[int, int]] = {
     "9:16": (540, 960),
@@ -249,6 +249,13 @@ def _compose_frame(
     return _crop_and_resize(frame, decision.crops[0], out_w, out_h)
 
 
+def _in_keep_segments(ts: float, segments: list[TimeSegment]) -> bool:
+    for seg in segments:
+        if seg.start_sec - 1e-4 <= ts <= seg.end_sec + 1e-4:
+            return True
+    return False
+
+
 def render_reframed_video(
     video_path: str | Path,
     decisions: list[CameraFrameDecision],
@@ -259,6 +266,7 @@ def render_reframed_video(
     split_active_border: bool = True,
     start_sec: float | None = None,
     end_sec: float | None = None,
+    keep_segments: list[TimeSegment] | None = None,
 ) -> Path:
     """Render reframed video by piping BGR24 frames into ffmpeg and muxing original audio."""
     src_path = Path(video_path)
@@ -280,6 +288,11 @@ def render_reframed_video(
 
     clip_start = max(0.0, float(start_sec)) if start_sec is not None else None
     clip_end = min(meta.duration_sec, float(end_sec)) if end_sec is not None else None
+    active_segments: list[TimeSegment] | None = None
+    if keep_segments and len(keep_segments) >= 1:
+        kept_dur = sum(max(0.0, s.end_sec - s.start_sec) for s in keep_segments)
+        if kept_dur < meta.duration_sec - 0.25 or len(keep_segments) > 1:
+            active_segments = keep_segments
 
     cmd = [
         "ffmpeg",
@@ -299,8 +312,35 @@ def render_reframed_video(
         "-i",
         "-",
     ]
+    audio_filter_complex: str | None = None
     if meta.has_audio:
-        if clip_start is not None and clip_end is not None and clip_end > clip_start:
+        if active_segments is not None:
+            cmd.extend(["-i", str(src_path)])
+            filter_parts: list[str] = []
+            concat_inputs: list[str] = []
+            for idx_s, seg in enumerate(active_segments):
+                seg_dur = max(0.05, seg.end_sec - seg.start_sec)
+                fade_d = min(0.012, seg_dur * 0.2)
+                fade_out_st = max(0.0, seg_dur - fade_d)
+                lbl = f"a{idx_s}"
+                filter_parts.append(
+                    f"[1:a]atrim=start={seg.start_sec:.3f}:end={seg.end_sec:.3f},"
+                    f"asetpts=PTS-STARTPTS,"
+                    f"afade=t=in:st=0:d={fade_d:.3f},"
+                    f"afade=t=out:st={fade_out_st:.3f}:d={fade_d:.3f}[{lbl}]"
+                )
+                concat_inputs.append(f"[{lbl}]")
+            if len(active_segments) == 1:
+                audio_filter_complex = filter_parts[0].replace(f"[{lbl}]", "[aout]")
+            else:
+                audio_filter_complex = (
+                    ";".join(filter_parts)
+                    + ";"
+                    + "".join(concat_inputs)
+                    + f"concat=n={len(active_segments)}:v=0:a=1[aout]"
+                )
+            cmd.extend(["-filter_complex", audio_filter_complex, "-map", "0:v:0", "-map", "[aout]"])
+        elif clip_start is not None and clip_end is not None and clip_end > clip_start:
             cmd.extend(
                 [
                     "-ss",
@@ -345,10 +385,14 @@ def render_reframed_video(
 
     try:
         for frame_idx, ts, frame in iter_video_frames(src_path):
-            if clip_start is not None and ts < clip_start - 1e-4:
-                continue
-            if clip_end is not None and ts > clip_end + 1e-4:
-                break
+            if active_segments is not None:
+                if not _in_keep_segments(ts, active_segments):
+                    continue
+            else:
+                if clip_start is not None and ts < clip_start - 1e-4:
+                    continue
+                if clip_end is not None and ts > clip_end + 1e-4:
+                    break
             dec = decision_map.get(frame_idx)
             if dec is None and frame_idx < len(decisions):
                 dec = decisions[frame_idx]

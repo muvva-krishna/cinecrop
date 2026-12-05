@@ -20,6 +20,7 @@ from cinecrop.planners.director import (
     compute_conversation_dynamics,
     solve_director_states,
 )
+from cinecrop.planners.presets import resolve_preset_config
 from cinecrop.schemas import (
     BBox,
     CameraFrameDecision,
@@ -570,10 +571,10 @@ class L1OptimalCinematographyPlanner(CameraPlanner):
                 tid = dd.primary_track_id
                 trk = next((t for t in fp.tracks if t.track_id == tid), None) if tid is not None else None
                 if trk is not None:
-                    if trk.expression_score >= 0.45 or "Reaction" in dd.reason:
-                        desired = min(max_zoom, 1.28)
-                    elif fp.vad_prob >= 0.72 and fp.audio_rms >= 0.03:
-                        desired = min(max_zoom, 1.18)
+                    if fp.vad_prob >= 0.72 and fp.audio_rms >= 0.03:
+                        desired = min(max_zoom, 1.24)
+                    elif trk.is_speaking:
+                        desired = min(max_zoom, 1.12)
             desired = min(desired, float(max_safe_scales[i]))
 
             if hold_count >= min_hold and abs(desired - curr_scale) >= 0.08:
@@ -596,6 +597,7 @@ class L1OptimalCinematographyPlanner(CameraPlanner):
         if not frames:
             return []
 
+        config = resolve_preset_config(config)
         compute_conversation_dynamics(frames, meta.fps, config)
 
         crop_w, crop_h = compute_crop_dims(meta.width, meta.height, config.aspect_ratio)
@@ -700,12 +702,11 @@ class L1OptimalCinematographyPlanner(CameraPlanner):
                 max_safe_scales[i] = max(1.0, min(config.max_zoom, safe_w, safe_h))
 
                 if has_subject[i] and dd.mode == "single":
-                    # Subtle push-in on active speech / expression / product focus
+                    # Subtle push-in on active speech / product focus
                     intensity = 0.0
                     if t_prim is not None:
                         intensity = max(
                             0.55 * t_prim.asd_score + 0.25 * fp.vad_prob,
-                            0.75 * t_prim.expression_score,
                             0.70 * t_prim.hoi_score,
                         )
                     desired_scales[i] = 1.0 + (config.max_zoom - 1.0) * float(np.clip(intensity, 0.0, 1.0))

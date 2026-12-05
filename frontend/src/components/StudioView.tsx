@@ -1,99 +1,190 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  ChevronDown,
-  ChevronUp,
+  Check,
   Download,
   Film,
   Flame,
   Loader2,
   Pin,
   Play,
+  Plus,
   RefreshCw,
-  Sliders,
-  Sparkles,
+  Scissors,
+  Trash2,
   Upload,
   X,
 } from "lucide-react";
 import {
   createJob,
+  deleteJob,
   exportHighlightClip,
   getJob,
   getJobAnalysis,
+  getPresets,
+  listJobs,
   replanJob,
 } from "../api";
 import type {
   AnalysisPayload,
-  AsdMode,
   AspectRatio,
-  DirectorMode,
+  ClipMode,
+  ClipModeMeta,
   ExportResolution,
   HighlightClip,
   JobEvent,
   JobStatus,
+  JobSummary,
   PlannerConfig,
-  PlannerName,
-  SampleClip,
-  SubjectPriority,
-  ZoomStyle,
+  PresetMeta,
+  PresetMode,
 } from "../types";
 import { CinematographyTimeline } from "./CinematographyTimeline";
 import { DualPanePlayer } from "./DualPanePlayer";
 
-interface StudioViewProps {
-  samples: SampleClip[];
-}
+const ACTIVE_JOB_STORAGE_KEY = "cinecrop_active_job_id";
 
-export const StudioView: React.FC<StudioViewProps> = ({ samples }) => {
-  const [selectedSampleId, setSelectedSampleId] = useState<string>("");
+const DEFAULT_PRESETS: PresetMeta[] = [
+  {
+    id: "podcast_smart",
+    name: "Podcast Smart Cut",
+    tagline: "Auto speaker focus + debate split-screen",
+    description:
+      "Follows whoever is actively speaking and automatically switches to 2-person split-screen during debates or rapid back-and-forth.",
+  },
+  {
+    id: "speaker_focus",
+    name: "Speaker Focus",
+    tagline: "Full-screen single speaker + punch-in zoom",
+    description:
+      "Always stays full-screen on the active speaker with smooth panning and punch-ins on vocal peaks. Never splits the screen.",
+  },
+  {
+    id: "split_cohost",
+    name: "Split-Screen Co-Host",
+    tagline: "Always-on 2-panel podcast layout",
+    description:
+      "Stacks the top 2 speakers vertically (top & bottom) with an active-speaker border so both hosts stay visible.",
+  },
+  {
+    id: "product_demo",
+    name: "Product & Demo",
+    tagline: "Presenter + held object framing",
+    description:
+      "Tracks hands and foreground items while ignoring background furniture, framing both the presenter and the product.",
+  },
+];
+
+const DEFAULT_CLIP_MODES: ClipModeMeta[] = [
+  {
+    id: "full",
+    name: "Full Video",
+    description: "Reframe the entire uploaded video from start to finish.",
+  },
+  {
+    id: "remove_silence",
+    name: "Remove Silence",
+    description: "Automatically cut dead-air pauses (>0.65s) for tight-paced Reels.",
+  },
+  {
+    id: "best_moments",
+    name: "Best Viral Moments",
+    description: "Surface the top high-energy debate & hook clips for 1-click export.",
+  },
+  {
+    id: "custom_trim",
+    name: "Custom Trim",
+    description: "Render only your chosen Start and End timestamps.",
+  },
+];
+
+export const StudioView: React.FC = () => {
+  const [presets, setPresets] = useState<PresetMeta[]>(DEFAULT_PRESETS);
+  const [clipModes, setClipModes] = useState<ClipModeMeta[]>(DEFAULT_CLIP_MODES);
+  const [savedJobs, setSavedJobs] = useState<JobSummary[]>([]);
+
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
+  const [showUploadBox, setShowUploadBox] = useState(false);
 
   const [config, setConfig] = useState<PlannerConfig>({
     planner: "l1_optimal",
     asd_mode: "light_asd",
     aspect_ratio: "9:16",
-    enable_split_screen: true,
-    enable_vlm_judge: false,
-    director_mode: "auto_director",
-    zoom_style: "smooth_cinematic",
-    max_zoom: 1.35,
-    subject_priority: "auto_hoi",
-    dominance_bias: 0.6,
-    reaction_sensitivity: 0.65,
-    split_tendency: 0.55,
-    wide_fallback: true,
-    split_active_border: true,
+    preset_mode: "podcast_smart",
+    clip_mode: "full",
+    clip_start_sec: null,
+    clip_end_sec: null,
     export_resolution: "standard",
     pinned_track_id: null,
-    segment_overrides: [],
   });
-
-  const [showTuning, setShowTuning] = useState(false);
-  const [isReplanning, setIsReplanning] = useState(false);
-  const [exportingClipId, setExportingClipId] = useState<string | null>(null);
-  const [exportedClipUrls, setExportedClipUrls] = useState<Record<string, string>>({});
-  const [reframedVersionUrl, setReframedVersionUrl] = useState<string | null>(null);
 
   const [job, setJob] = useState<JobStatus | null>(null);
   const [jobEvent, setJobEvent] = useState<JobEvent | null>(null);
   const [analysis, setAnalysis] = useState<AnalysisPayload | null>(null);
+  const [reframedVersionUrl, setReframedVersionUrl] = useState<string | null>(null);
+
   const [isRunning, setIsRunning] = useState(false);
+  const [isReplanning, setIsReplanning] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [currentTime, setCurrentTime] = useState(0);
   const [seekTime, setSeekTime] = useState<number | null>(null);
+  const [exportingClipId, setExportingClipId] = useState<string | null>(null);
+  const [exportedClipUrls, setExportedClipUrls] = useState<Record<string, string>>({});
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const eventSourceRef = useRef<EventSource | null>(null);
 
-  // Default to first sample when samples load
-  useEffect(() => {
-    if (samples.length > 0 && !selectedSampleId && !uploadedFile) {
-      setSelectedSampleId(samples[0].id);
+  const loadPersistedJob = async (jobId: string) => {
+    try {
+      const [st, payload] = await Promise.all([
+        getJob(jobId),
+        getJobAnalysis(jobId),
+      ]);
+      setJob(st);
+      setAnalysis(payload);
+      setConfig(payload.config);
+      setReframedVersionUrl(st.reframed_url);
+      setUploadedFile(null);
+      setShowUploadBox(false);
+      setExportedClipUrls({});
+      localStorage.setItem(ACTIVE_JOB_STORAGE_KEY, jobId);
+    } catch {
+      localStorage.removeItem(ACTIVE_JOB_STORAGE_KEY);
     }
-  }, [samples, selectedSampleId, uploadedFile]);
+  };
 
-  // Revoke object URL on cleanup
+  const refreshSavedJobs = async () => {
+    try {
+      const jobs = await listJobs();
+      setSavedJobs(jobs);
+      return jobs;
+    } catch {
+      return [];
+    }
+  };
+
+  useEffect(() => {
+    void getPresets()
+      .then((res) => {
+        if (res.presets?.length) setPresets(res.presets);
+        if (res.clip_modes?.length) setClipModes(res.clip_modes);
+      })
+      .catch(() => {});
+
+    void refreshSavedJobs().then((jobs) => {
+      const storedId = localStorage.getItem(ACTIVE_JOB_STORAGE_KEY);
+      const target =
+        jobs.find((j) => j.job_id === storedId && j.status === "completed") ||
+        jobs.find((j) => j.status === "completed");
+      if (target) {
+        void loadPersistedJob(target.job_id);
+      } else {
+        setShowUploadBox(true);
+      }
+    });
+  }, []);
+
   useEffect(() => {
     return () => {
       if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
@@ -105,63 +196,28 @@ export const StudioView: React.FC<StudioViewProps> = ({ samples }) => {
     if (!file) return;
     if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
     setUploadedFile(file);
-    setSelectedSampleId("");
     setLocalPreviewUrl(URL.createObjectURL(file));
     setAnalysis(null);
     setJob(null);
+    setReframedVersionUrl(null);
+    setExportedClipUrls({});
     setErrorMsg(null);
+    setShowUploadBox(false);
   };
 
-  const handleSampleSelect = (sampleId: string) => {
-    if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
-    setUploadedFile(null);
-    setLocalPreviewUrl(null);
-    setSelectedSampleId(sampleId);
-    setAnalysis(null);
-    setJob(null);
-    setErrorMsg(null);
-  };
-
-  const activeSample = samples.find((s) => s.id === selectedSampleId);
-  const originalUrl =
-    job?.original_url ?? localPreviewUrl ?? activeSample?.video_url ?? null;
+  const originalUrl = job?.original_url ?? localPreviewUrl ?? null;
   const reframedUrl =
     reframedVersionUrl ?? (job?.status === "completed" ? job.reframed_url : null);
 
-  const handleReplan = async (overrideCfg?: PlannerConfig) => {
-    if (!job?.job_id || !analysis) return;
-    setIsReplanning(true);
-    setErrorMsg(null);
-    try {
-      const targetCfg = overrideCfg ?? config;
-      const res = await replanJob(job.job_id, targetCfg);
-      setAnalysis(res.analysis);
-      setReframedVersionUrl(res.reframed_url);
-      setExportedClipUrls({});
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Re-plan failed");
-    } finally {
-      setIsReplanning(false);
-    }
-  };
-
-  const handleExportClip = async (clip: HighlightClip) => {
-    if (!job?.job_id) return;
-    setExportingClipId(clip.clip_id);
-    setErrorMsg(null);
-    try {
-      const res = await exportHighlightClip(job.job_id, {
-        start_sec: clip.start_sec,
-        end_sec: clip.end_sec,
-        clip_id: clip.clip_id,
-      });
-      setExportedClipUrls((prev) => ({ ...prev, [clip.clip_id]: res.download_url }));
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Clip export failed");
-    } finally {
-      setExportingClipId(null);
-    }
-  };
+  const isDirty =
+    Boolean(analysis) &&
+    (analysis!.config.preset_mode !== config.preset_mode ||
+      analysis!.config.clip_mode !== config.clip_mode ||
+      analysis!.config.aspect_ratio !== config.aspect_ratio ||
+      analysis!.config.export_resolution !== config.export_resolution ||
+      analysis!.config.pinned_track_id !== config.pinned_track_id ||
+      analysis!.config.clip_start_sec !== config.clip_start_sec ||
+      analysis!.config.clip_end_sec !== config.clip_end_sec);
 
   const finalizeJob = async (jobId: string) => {
     try {
@@ -170,6 +226,10 @@ export const StudioView: React.FC<StudioViewProps> = ({ samples }) => {
       if (updated.status === "completed") {
         const payload = await getJobAnalysis(jobId);
         setAnalysis(payload);
+        setConfig(payload.config);
+        setReframedVersionUrl(updated.reframed_url);
+        localStorage.setItem(ACTIVE_JOB_STORAGE_KEY, jobId);
+        await refreshSavedJobs();
       } else if (updated.status === "failed") {
         setErrorMsg(updated.error || updated.message || "Job failed");
       }
@@ -181,7 +241,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ samples }) => {
   };
 
   const handleRun = async () => {
-    if (!uploadedFile && !selectedSampleId) return;
+    if (!uploadedFile) return;
     setErrorMsg(null);
     setIsRunning(true);
     setAnalysis(null);
@@ -192,7 +252,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ samples }) => {
       status: "queued",
       stage: "queued",
       progress: 0.02,
-      message: "Submitting reframing job...",
+      message: "Uploading & starting...",
     });
 
     if (eventSourceRef.current) {
@@ -201,14 +261,12 @@ export const StudioView: React.FC<StudioViewProps> = ({ samples }) => {
     }
 
     try {
-      const created = await createJob({
-        sampleId: uploadedFile ? undefined : selectedSampleId,
-        file: uploadedFile || undefined,
-        config,
-      });
+      const created = await createJob({ file: uploadedFile, config });
       setJob(created);
 
-      const es = new EventSource(`/api/jobs/${encodeURIComponent(created.job_id)}/events`);
+      const es = new EventSource(
+        `/api/jobs/${encodeURIComponent(created.job_id)}/events`
+      );
       eventSourceRef.current = es;
 
       es.onmessage = (ev) => {
@@ -221,14 +279,13 @@ export const StudioView: React.FC<StudioViewProps> = ({ samples }) => {
             void finalizeJob(created.job_id);
           }
         } catch {
-          // ignore malformed SSE chunk
+          // ignore malformed chunk
         }
       };
 
       es.onerror = () => {
         es.close();
         eventSourceRef.current = null;
-        // Fallback poll until done
         const poll = setInterval(async () => {
           try {
             const st = await getJob(created.job_id);
@@ -256,395 +313,435 @@ export const StudioView: React.FC<StudioViewProps> = ({ samples }) => {
     }
   };
 
-  const activeTrajectory = analysis?.trajectories[analysis.config.planner];
+  const handleReplan = async (overrideCfg?: PlannerConfig) => {
+    if (!job?.job_id || !analysis) return;
+    setIsReplanning(true);
+    setErrorMsg(null);
+    try {
+      const targetCfg = overrideCfg ?? config;
+      const res = await replanJob(job.job_id, targetCfg);
+      setAnalysis(res.analysis);
+      setConfig(res.analysis.config);
+      setReframedVersionUrl(res.reframed_url);
+      setExportedClipUrls({});
+      await refreshSavedJobs();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Re-render failed");
+    } finally {
+      setIsReplanning(false);
+    }
+  };
+
+  const handleDeleteJob = async (jobId: string) => {
+    try {
+      await deleteJob(jobId);
+      const next = await refreshSavedJobs();
+      if (job?.job_id === jobId) {
+        localStorage.removeItem(ACTIVE_JOB_STORAGE_KEY);
+        setJob(null);
+        setAnalysis(null);
+        setReframedVersionUrl(null);
+        if (next.length > 0) {
+          void loadPersistedJob(next[0].job_id);
+        } else {
+          setShowUploadBox(true);
+        }
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Delete failed");
+    }
+  };
+
+  const handleExportClip = async (clip: HighlightClip) => {
+    if (!job?.job_id) return;
+    setExportingClipId(clip.clip_id);
+    setErrorMsg(null);
+    try {
+      const res = await exportHighlightClip(job.job_id, {
+        start_sec: clip.start_sec,
+        end_sec: clip.end_sec,
+        clip_id: clip.clip_id,
+        aspect_ratio: config.aspect_ratio,
+        export_resolution: config.export_resolution,
+      });
+      setExportedClipUrls((prev) => ({
+        ...prev,
+        [clip.clip_id]: res.download_url,
+      }));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Clip export failed");
+    } finally {
+      setExportingClipId(null);
+    }
+  };
+
+  const activeClipMeta = clipModes.find((c) => c.id === config.clip_mode);
+  const silenceSavedSec =
+    analysis?.config.clip_mode === "remove_silence" &&
+    analysis.trimmed_duration_sec != null
+      ? Math.max(0, analysis.meta.duration_sec - analysis.trimmed_duration_sec)
+      : 0;
 
   return (
     <div className="space-y-4">
-      {/* Control Bar */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-4">
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-end">
-          {/* Sample Picker */}
-          <div className="xl:col-span-3 space-y-1.5">
-            <label className="flex items-center gap-1.5 text-xs font-medium text-zinc-400">
-              <Film className="w-3.5 h-3.5 text-amber-400" />
-              Built-in Sample Clip
-            </label>
-            <select
-              value={selectedSampleId}
-              onChange={(e) => handleSampleSelect(e.target.value)}
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
-            >
-              {samples.length === 0 && <option value="">Loading samples...</option>}
-              {samples.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.title} {s.duration_sec ? `(${s.duration_sec.toFixed(1)}s)` : ""}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Upload Dropzone */}
-          <div className="xl:col-span-3 space-y-1.5">
-            <label className="flex items-center gap-1.5 text-xs font-medium text-zinc-400">
-              <Upload className="w-3.5 h-3.5 text-sky-400" />
-              Or Upload Custom Video
-            </label>
-            <div
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                handleFileSelect(e.dataTransfer.files?.[0]);
-              }}
-              onClick={() => fileInputRef.current?.click()}
-              className="cursor-pointer rounded-lg border border-dashed border-zinc-700 hover:border-amber-500/60 bg-zinc-950/70 px-3 py-2 text-xs text-zinc-300 truncate transition-colors"
-            >
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="video/*"
-                className="hidden"
-                onChange={(e) => handleFileSelect(e.target.files?.[0])}
-              />
-              {uploadedFile ? (
-                <span className="text-sky-300 font-medium">{uploadedFile.name}</span>
-              ) : (
-                <span className="text-zinc-500">Drop MP4/MOV or click to browse</span>
-              )}
-            </div>
-          </div>
-
-          {/* Director Mode, Zoom Style, Subject Priority, Aspect & Quality */}
-          <div className="xl:col-span-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <div className="space-y-1.5">
-              <label className="flex items-center gap-1 text-xs font-medium text-zinc-400">
-                <Sliders className="w-3 h-3 text-amber-400" /> Director Mode
-              </label>
-              <select
-                value={config.director_mode}
-                onChange={(e) =>
-                  setConfig((c) => ({
-                    ...c,
-                    director_mode: e.target.value as DirectorMode,
-                    enable_split_screen: e.target.value !== "pan_zoom_only",
-                  }))
-                }
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-2 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
+      {/* Saved / Recent Videos Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-900/60 px-3 py-2.5">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-medium text-zinc-400 mr-1">
+            <Film className="w-3.5 h-3.5 text-amber-400" />
+            My Videos:
+          </span>
+          {savedJobs.length === 0 && !uploadedFile && (
+            <span className="text-zinc-500">No rendered videos yet</span>
+          )}
+          {savedJobs.map((j) => {
+            const active = job?.job_id === j.job_id && !uploadedFile;
+            return (
+              <div
+                key={j.job_id}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors ${
+                  active
+                    ? "border-amber-500/60 bg-amber-500/15 text-amber-200"
+                    : "border-zinc-700 bg-zinc-950 text-zinc-300 hover:border-zinc-500"
+                }`}
               >
-                <option value="auto_director">Auto Smart Director</option>
-                <option value="pan_zoom_only">Pan & Zoom Only</option>
-                <option value="split_screen_only">Split-Screen Only</option>
-                <option value="speaker_lock">Speaker Lock</option>
-                <option value="reaction_aware">Reaction-Aware</option>
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-zinc-400 block">Zoom Style</label>
-              <select
-                value={config.zoom_style}
-                onChange={(e) =>
-                  setConfig((c) => ({ ...c, zoom_style: e.target.value as ZoomStyle }))
-                }
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-2 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
-              >
-                <option value="smooth_cinematic">Smooth L1 Zoom</option>
-                <option value="creator_punch_in">Creator Punch-In</option>
-                <option value="off">Off (Pan Only)</option>
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-zinc-400 block">Human + Object</label>
-              <select
-                value={config.subject_priority}
-                onChange={(e) =>
-                  setConfig((c) => ({
-                    ...c,
-                    subject_priority: e.target.value as SubjectPriority,
-                  }))
-                }
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-2 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
-              >
-                <option value="auto_hoi">Auto HOI</option>
-                <option value="human_only">Human Only</option>
-                <option value="object_focus">Object / Product</option>
-                <option value="human_object_split">Human + Object Split</option>
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-medium text-zinc-400 block">Format / Quality</label>
-              <div className="grid grid-cols-2 gap-1">
-                <select
-                  value={config.aspect_ratio}
-                  onChange={(e) =>
-                    setConfig((c) => ({
-                      ...c,
-                      aspect_ratio: e.target.value as AspectRatio,
-                    }))
-                  }
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-1.5 py-2 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
+                <button
+                  type="button"
+                  onClick={() => void loadPersistedJob(j.job_id)}
+                  className="truncate max-w-[180px] text-left cursor-pointer"
                 >
-                  <option value="9:16">9:16</option>
-                  <option value="4:5">4:5</option>
-                  <option value="1:1">1:1</option>
-                </select>
-                <select
-                  value={config.export_resolution}
-                  onChange={(e) =>
-                    setConfig((c) => ({
-                      ...c,
-                      export_resolution: e.target.value as ExportResolution,
-                    }))
-                  }
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-1.5 py-2 text-xs text-zinc-100 focus:border-amber-500 focus:outline-none"
+                  {j.original_filename}{" "}
+                  <span className="text-zinc-400 font-mono">
+                    ({(j.trimmed_duration_sec ?? j.duration_sec).toFixed(0)}s)
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteJob(j.job_id)}
+                  className="text-zinc-500 hover:text-rose-400 cursor-pointer"
+                  title="Delete video"
                 >
-                  <option value="standard">720p</option>
-                  <option value="hd_1080p">1080p</option>
-                </select>
+                  <Trash2 className="w-3 h-3" />
+                </button>
               </div>
-            </div>
-          </div>
+            );
+          })}
+        </div>
 
-          {/* Run & Instant Re-plan Buttons */}
-          <div className="xl:col-span-2 flex flex-col gap-1.5">
-            <button
-              type="button"
-              onClick={handleRun}
-              disabled={isRunning || (!uploadedFile && !selectedSampleId)}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-zinc-950 font-semibold text-xs px-4 py-2.5 transition-colors cursor-pointer"
-            >
-              {isRunning ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Running...
-                </>
-              ) : (
-                <>
-                  <Play className="w-4 h-4 fill-current" />
-                  Run Reframing
-                </>
-              )}
-            </button>
-            {analysis && job?.job_id && (
-              <button
-                type="button"
-                onClick={() => void handleReplan()}
-                disabled={isReplanning || isRunning}
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-500/50 bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-50 text-sky-200 font-medium text-[11px] px-3 py-1.5 transition-colors cursor-pointer"
-              >
-                {isReplanning ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    Re-rendering...
-                  </>
-                ) : (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    Apply & Re-render (~2s)
-                  </>
-                )}
-              </button>
-            )}
+        <button
+          type="button"
+          onClick={() => {
+            setShowUploadBox((v) => !v);
+            if (!showUploadBox) fileInputRef.current?.click();
+          }}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-100 cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5 text-amber-400" />
+          Upload New Video
+        </button>
+      </div>
+
+      {/* Upload Dropzone */}
+      {(showUploadBox || (!originalUrl && !uploadedFile)) && (
+        <div
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            handleFileSelect(e.dataTransfer.files?.[0]);
+          }}
+          onClick={() => fileInputRef.current?.click()}
+          className="cursor-pointer rounded-xl border-2 border-dashed border-zinc-700 hover:border-amber-500/70 bg-zinc-900/50 p-8 text-center space-y-2 transition-colors"
+        >
+          <Upload className="w-8 h-8 text-amber-400 mx-auto" />
+          <div className="text-sm font-medium text-zinc-200">
+            Drop your podcast, interview, or product video here (MP4 / MOV / WebM)
+          </div>
+          <div className="text-xs text-zinc-400">
+            Runs 100% locally on your machine — click to browse
+          </div>
+        </div>
+      )}
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="video/*"
+        className="hidden"
+        onChange={(e) => handleFileSelect(e.target.files?.[0])}
+      />
+
+      {/* Simple 4-Mode Selector + Clipping + Export Controls */}
+      <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-4">
+        {/* Step 1: Framing Mode Cards */}
+        <div className="space-y-2">
+          <div className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            1. Choose Framing Mode
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {presets.map((p) => {
+              const selected = config.preset_mode === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() =>
+                    setConfig((c) => ({ ...c, preset_mode: p.id as PresetMode }))
+                  }
+                  className={`text-left rounded-xl border p-3 transition-all cursor-pointer space-y-1 ${
+                    selected
+                      ? "border-amber-500 bg-amber-500/10"
+                      : "border-zinc-800 bg-zinc-950/70 hover:border-zinc-600"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`text-xs font-semibold ${
+                        selected ? "text-amber-300" : "text-zinc-100"
+                      }`}
+                    >
+                      {p.name}
+                    </span>
+                    {selected && <Check className="w-3.5 h-3.5 text-amber-400" />}
+                  </div>
+                  <div className="text-[11px] font-medium text-zinc-400">
+                    {p.tagline}
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-zinc-500">
+                    {p.description}
+                  </p>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Toggles + Collapsible Director Tuning Drawer + Progress Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-zinc-800/80">
-          <div className="flex flex-wrap items-center gap-4 text-xs">
-            <button
-              type="button"
-              onClick={() => setShowTuning((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-zinc-200 hover:border-amber-500/60 cursor-pointer"
-            >
-              <Sliders className="w-3.5 h-3.5 text-amber-400" />
-              Director Tuning
-              {showTuning ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            </button>
+        {/* Step 2: Podcast Clipping Style & Format/Quality */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-3 border-t border-zinc-800/80 items-start">
+          {/* Clipping Style */}
+          <div className="lg:col-span-7 space-y-2">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              <Scissors className="w-3.5 h-3.5 text-sky-400" />
+              2. Clipping Style
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {clipModes.map((cm) => {
+                const selected = config.clip_mode === cm.id;
+                return (
+                  <button
+                    key={cm.id}
+                    type="button"
+                    onClick={() =>
+                      setConfig((c) => ({
+                        ...c,
+                        clip_mode: cm.id as ClipMode,
+                        clip_start_sec:
+                          cm.id === "custom_trim"
+                            ? c.clip_start_sec ?? 0
+                            : c.clip_start_sec,
+                        clip_end_sec:
+                          cm.id === "custom_trim"
+                            ? c.clip_end_sec ??
+                              (analysis?.meta.duration_sec ?? 15)
+                            : c.clip_end_sec,
+                      }))
+                    }
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                      selected
+                        ? "border-sky-500 bg-sky-500/15 text-sky-200"
+                        : "border-zinc-700 bg-zinc-950 text-zinc-300 hover:border-zinc-500"
+                    }`}
+                  >
+                    {cm.name}
+                  </button>
+                );
+              })}
+            </div>
+            {activeClipMeta && (
+              <p className="text-[11px] text-zinc-400">
+                {activeClipMeta.description}
+              </p>
+            )}
 
-            {config.pinned_track_id !== null && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-yellow-500/40 bg-yellow-500/15 px-2.5 py-0.5 text-yellow-200 font-mono">
-                <Pin className="w-3 h-3" /> Pinned #{config.pinned_track_id}
+            {config.clip_mode === "custom_trim" && (
+              <div className="flex flex-wrap items-center gap-2 text-xs pt-1">
+                <span className="text-zinc-400">Start (s):</span>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  value={config.clip_start_sec ?? 0}
+                  onChange={(e) =>
+                    setConfig((c) => ({
+                      ...c,
+                      clip_start_sec: parseFloat(e.target.value) || 0,
+                    }))
+                  }
+                  className="w-20 rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-zinc-100 font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setConfig((c) => ({
+                      ...c,
+                      clip_start_sec: Number(currentTime.toFixed(1)),
+                    }))
+                  }
+                  className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-zinc-300 cursor-pointer"
+                >
+                  Use Playhead
+                </button>
+                <span className="text-zinc-400 ml-2">End (s):</span>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0.5"
+                  value={config.clip_end_sec ?? 15}
+                  onChange={(e) =>
+                    setConfig((c) => ({
+                      ...c,
+                      clip_end_sec: parseFloat(e.target.value) || 1,
+                    }))
+                  }
+                  className="w-20 rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-zinc-100 font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setConfig((c) => ({
+                      ...c,
+                      clip_end_sec: Number(currentTime.toFixed(1)),
+                    }))
+                  }
+                  className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-zinc-300 cursor-pointer"
+                >
+                  Use Playhead
+                </button>
+              </div>
+            )}
+
+            {silenceSavedSec > 0.2 && (
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] text-emerald-300">
+                Cut {silenceSavedSec.toFixed(1)}s of dead air (
+                {analysis!.meta.duration_sec.toFixed(1)}s →{" "}
+                {analysis!.trimmed_duration_sec!.toFixed(1)}s)
+              </div>
+            )}
+          </div>
+
+          {/* Aspect Ratio, Resolution (changeable post-render!) & Render Action */}
+          <div className="lg:col-span-5 space-y-2">
+            <div className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              3. Format & Resolution (Change Anytime)
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                value={config.aspect_ratio}
+                onChange={(e) =>
+                  setConfig((c) => ({
+                    ...c,
+                    aspect_ratio: e.target.value as AspectRatio,
+                  }))
+                }
+                className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-2 text-xs text-zinc-100"
+              >
+                <option value="9:16">9:16 Reels / Shorts</option>
+                <option value="4:5">4:5 Portrait Feed</option>
+                <option value="1:1">1:1 Square</option>
+              </select>
+
+              <select
+                value={config.export_resolution}
+                onChange={(e) =>
+                  setConfig((c) => ({
+                    ...c,
+                    export_resolution: e.target.value as ExportResolution,
+                  }))
+                }
+                className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-2 text-xs text-zinc-100"
+              >
+                <option value="standard">720p Fast</option>
+                <option value="hd_1080p">1080p Full HD</option>
+              </select>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {uploadedFile && (
+                <button
+                  type="button"
+                  onClick={handleRun}
+                  disabled={isRunning}
+                  className="flex-1 inline-flex items-center justify-center gap-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-zinc-950 font-semibold text-xs px-4 py-2.5 cursor-pointer"
+                >
+                  {isRunning ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Processing...
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-4 h-4 fill-current" />
+                      Render Video
+                    </>
+                  )}
+                </button>
+              )}
+
+              {analysis && job?.job_id && !uploadedFile && (
+                <button
+                  type="button"
+                  onClick={() => void handleReplan()}
+                  disabled={isReplanning || isRunning}
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold text-xs px-4 py-2.5 cursor-pointer transition-colors ${
+                    isDirty
+                      ? "bg-amber-500 hover:bg-amber-400 text-zinc-950"
+                      : "border border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+                  }`}
+                >
+                  {isReplanning ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      Re-rendering...
+                    </>
+                  ) : (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      {isDirty ? "Apply Changes (~2s)" : "Re-render (~2s)"}
+                    </>
+                  )}
+                </button>
+              )}
+
+              {config.pinned_track_id !== null && (
                 <button
                   type="button"
                   onClick={() => {
                     const next = { ...config, pinned_track_id: null };
                     setConfig(next);
+                    if (job?.job_id && analysis) void handleReplan(next);
                   }}
-                  className="hover:text-white"
-                  title="Clear pin"
+                  className="inline-flex items-center gap-1 rounded-lg border border-yellow-500/40 bg-yellow-500/15 px-2.5 py-2 text-xs text-yellow-200 cursor-pointer"
+                  title="Clear subject lock"
                 >
+                  <Pin className="w-3 h-3" /> #{config.pinned_track_id}
                   <X className="w-3 h-3" />
                 </button>
-              </span>
-            )}
-
-            <label className="inline-flex items-center gap-1.5 cursor-pointer text-zinc-300">
-              <input
-                type="checkbox"
-                checked={config.wide_fallback}
-                onChange={(e) =>
-                  setConfig((c) => ({ ...c, wide_fallback: e.target.checked }))
-                }
-                className="accent-purple-500 rounded"
-              />
-              <span>Wide Blur Fallback</span>
-            </label>
-
-            <label className="inline-flex items-center gap-1.5 cursor-pointer text-zinc-300">
-              <input
-                type="checkbox"
-                checked={config.enable_vlm_judge}
-                onChange={(e) =>
-                  setConfig((c) => ({ ...c, enable_vlm_judge: e.target.checked }))
-                }
-                className="accent-emerald-500 rounded"
-              />
-              <span className="inline-flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                Gemini VLM Judge
-              </span>
-            </label>
-          </div>
-
-          {jobEvent && (
-            <div className="flex items-center gap-3 min-w-[260px] flex-1 max-w-md">
-              <div className="flex-1 h-2 rounded-full bg-zinc-800 overflow-hidden">
-                <div
-                  className={`h-full transition-all duration-300 ${
-                    jobEvent.status === "failed"
-                      ? "bg-rose-500"
-                      : jobEvent.status === "completed"
-                        ? "bg-emerald-500"
-                        : "bg-amber-500"
-                  }`}
-                  style={{ width: `${Math.round((jobEvent.progress || 0) * 100)}%` }}
-                />
-              </div>
-              <span className="text-[11px] font-mono text-zinc-300 truncate max-w-[200px]">
-                {jobEvent.stage}: {jobEvent.message}
-              </span>
+              )}
             </div>
-          )}
+          </div>
         </div>
 
-        {showTuning && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 pt-3 border-t border-zinc-800/80 text-xs">
-            <div className="space-y-1">
-              <label className="text-zinc-400 block">Planner</label>
-              <select
-                value={config.planner}
-                onChange={(e) =>
-                  setConfig((c) => ({ ...c, planner: e.target.value as PlannerName }))
-                }
-                className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-zinc-100"
-              >
-                <option value="l1_optimal">L1-Optimal (Smart)</option>
-                <option value="kalman_deadband">Kalman + Deadband</option>
-                <option value="raw_tracker">Raw Tracker</option>
-                <option value="center_crop">Center Crop</option>
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-zinc-400 block">ASD Engine</label>
-              <select
-                value={config.asd_mode}
-                onChange={(e) =>
-                  setConfig((c) => ({ ...c, asd_mode: e.target.value as AsdMode }))
-                }
-                className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 text-zinc-100"
-              >
-                <option value="light_asd">Light-ASD ONNX</option>
-                <option value="heuristic">Heuristic AV</option>
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex justify-between text-zinc-400">
-                <span>Dominance Bias</span>
-                <span className="font-mono">{(config.dominance_bias * 100).toFixed(0)}%</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={config.dominance_bias}
-                onChange={(e) =>
-                  setConfig((c) => ({ ...c, dominance_bias: parseFloat(e.target.value) }))
-                }
-                className="w-full accent-amber-500"
+        {/* Live Progress */}
+        {isRunning && jobEvent && (
+          <div className="flex items-center gap-3 pt-2 border-t border-zinc-800/80">
+            <div className="flex-1 h-2 rounded-full bg-zinc-800 overflow-hidden">
+              <div
+                className="h-full bg-amber-500 transition-all duration-300"
+                style={{ width: `${Math.round((jobEvent.progress || 0) * 100)}%` }}
               />
             </div>
-
-            <div className="space-y-1">
-              <div className="flex justify-between text-zinc-400">
-                <span>Reaction Sensitivity</span>
-                <span className="font-mono">{(config.reaction_sensitivity * 100).toFixed(0)}%</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={config.reaction_sensitivity}
-                onChange={(e) =>
-                  setConfig((c) => ({
-                    ...c,
-                    reaction_sensitivity: parseFloat(e.target.value),
-                  }))
-                }
-                className="w-full accent-fuchsia-500"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex justify-between text-zinc-400">
-                <span>Split Tendency</span>
-                <span className="font-mono">{(config.split_tendency * 100).toFixed(0)}%</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={config.split_tendency}
-                onChange={(e) =>
-                  setConfig((c) => ({ ...c, split_tendency: parseFloat(e.target.value) }))
-                }
-                className="w-full accent-sky-500"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex justify-between text-zinc-400">
-                <span>Max Zoom</span>
-                <span className="font-mono">{config.max_zoom.toFixed(2)}x</span>
-              </div>
-              <input
-                type="range"
-                min={1.0}
-                max={1.55}
-                step={0.05}
-                value={config.max_zoom}
-                onChange={(e) =>
-                  setConfig((c) => ({ ...c, max_zoom: parseFloat(e.target.value) }))
-                }
-                className="w-full accent-emerald-500"
-              />
-              <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-400 cursor-pointer pt-0.5">
-                <input
-                  type="checkbox"
-                  checked={config.split_active_border}
-                  onChange={(e) =>
-                    setConfig((c) => ({ ...c, split_active_border: e.target.checked }))
-                  }
-                  className="accent-emerald-500"
-                />
-                Split Active Border
-              </label>
-            </div>
+            <span className="text-[11px] font-mono text-zinc-300">
+              {jobEvent.message}
+            </span>
           </div>
         )}
 
@@ -655,7 +752,7 @@ export const StudioView: React.FC<StudioViewProps> = ({ samples }) => {
         )}
       </div>
 
-      {/* Synchronized Dual-Pane Player */}
+      {/* Dual-Pane Video Player */}
       <DualPanePlayer
         originalUrl={originalUrl}
         reframedUrl={reframedUrl}
@@ -673,15 +770,11 @@ export const StudioView: React.FC<StudioViewProps> = ({ samples }) => {
         onTimeUpdate={(t) => setCurrentTime(t)}
       />
 
-      {/* Interactive Cinematography Timeline */}
+      {/* Timeline */}
       {analysis && (
         <CinematographyTimeline
           analysis={analysis}
           currentTime={currentTime}
-          overrides={config.segment_overrides}
-          onChangeOverrides={(nextOv) =>
-            setConfig((c) => ({ ...c, segment_overrides: nextOv }))
-          }
           onSeek={(t) => {
             setSeekTime(t);
             setCurrentTime(t);
@@ -689,16 +782,23 @@ export const StudioView: React.FC<StudioViewProps> = ({ samples }) => {
         />
       )}
 
-      {/* Viral Hook / Highlight Clips */}
+      {/* Best Viral Moments (always available after analysis, highlighted when best_moments selected) */}
       {analysis && analysis.highlights && analysis.highlights.length > 0 && (
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-3">
+        <div
+          className={`rounded-xl border p-4 space-y-3 ${
+            config.clip_mode === "best_moments"
+              ? "border-amber-500/60 bg-amber-500/5"
+              : "border-zinc-800 bg-zinc-900/70"
+          }`}
+        >
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-400">
               <Flame className="w-4 h-4" />
-              Auto Viral Hook / Highlight Clips
+              Best Viral Moments (Ready to Export)
             </span>
             <span className="text-[11px] text-zinc-400">
-              Scored by audio energy, expression spikes, speaker turns & HOI
+              Exported in {config.aspect_ratio} ·{" "}
+              {config.export_resolution === "hd_1080p" ? "1080p HD" : "720p"}
             </span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -709,7 +809,9 @@ export const StudioView: React.FC<StudioViewProps> = ({ samples }) => {
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="text-xs font-semibold text-zinc-100">{clip.title}</div>
+                    <div className="text-xs font-semibold text-zinc-100">
+                      {clip.title}
+                    </div>
                     <div className="text-[11px] font-mono text-zinc-400">
                       {clip.start_sec.toFixed(1)}s – {clip.end_sec.toFixed(1)}s (
                       {(clip.end_sec - clip.start_sec).toFixed(1)}s)
@@ -767,101 +869,6 @@ export const StudioView: React.FC<StudioViewProps> = ({ samples }) => {
               </div>
             ))}
           </div>
-        </div>
-      )}
-
-      {/* Selected Run Metrics & VLM Judge Strip */}
-      {analysis && activeTrajectory && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          {[
-            {
-              label: "Subject Containment",
-              val: `${(activeTrajectory.metrics.subject_containment_rate * 100).toFixed(1)}%`,
-            },
-            {
-              label: "Face Clip Rate",
-              val: `${(activeTrajectory.metrics.face_clip_rate * 100).toFixed(1)}%`,
-            },
-            {
-              label: "Speaker Capture",
-              val: `${(activeTrajectory.metrics.active_speaker_capture_rate * 100).toFixed(1)}%`,
-            },
-            {
-              label: "Camera Jerk RMS",
-              val: activeTrajectory.metrics.camera_jerk_rms.toFixed(4),
-            },
-            {
-              label: "Static Hold Ratio",
-              val: `${(activeTrajectory.metrics.static_hold_ratio * 100).toFixed(1)}%`,
-            },
-            {
-              label: "Pipeline FPS",
-              val: `${activeTrajectory.metrics.processing_fps.toFixed(1)} fps`,
-            },
-          ].map((m) => (
-            <div
-              key={m.label}
-              className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-3"
-            >
-              <div className="text-[11px] text-zinc-400">{m.label}</div>
-              <div className="text-lg font-semibold font-mono text-zinc-100 mt-0.5">
-                {m.val}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {analysis?.vlm_judge && (
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
-              Gemini VLM Judge ({analysis.vlm_judge.status})
-            </span>
-            {analysis.vlm_judge.model && (
-              <span className="text-xs font-mono text-zinc-400">
-                {analysis.vlm_judge.model}
-              </span>
-            )}
-          </div>
-          {analysis.vlm_judge.status === "ok" ? (
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
-              <div>
-                <span className="text-zinc-400 block">Composite</span>
-                <span className="font-mono text-base font-semibold text-emerald-300">
-                  {analysis.vlm_judge.composite_score?.toFixed(2) ?? "—"} / 5
-                </span>
-              </div>
-              <div>
-                <span className="text-zinc-400 block">Subject Framing</span>
-                <span className="font-mono text-sm text-zinc-100">
-                  {analysis.vlm_judge.subject_framing?.toFixed(2) ?? "—"}
-                </span>
-              </div>
-              <div>
-                <span className="text-zinc-400 block">Headroom / Clip</span>
-                <span className="font-mono text-sm text-zinc-100">
-                  {analysis.vlm_judge.headroom_and_clipping?.toFixed(2) ?? "—"}
-                </span>
-              </div>
-              <div>
-                <span className="text-zinc-400 block">Aesthetics</span>
-                <span className="font-mono text-sm text-zinc-100">
-                  {analysis.vlm_judge.composition_aesthetics?.toFixed(2) ?? "—"}
-                </span>
-              </div>
-              <div>
-                <span className="text-zinc-400 block">Context</span>
-                <span className="font-mono text-sm text-zinc-100">
-                  {analysis.vlm_judge.context_preservation?.toFixed(2) ?? "—"}
-                </span>
-              </div>
-            </div>
-          ) : (
-            <p className="text-xs text-zinc-400">
-              {analysis.vlm_judge.reason || "VLM Judge skipped or unavailable."}
-            </p>
-          )}
         </div>
       )}
     </div>

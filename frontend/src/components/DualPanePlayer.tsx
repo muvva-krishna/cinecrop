@@ -5,7 +5,7 @@ import {
   Pause,
   Play,
   RotateCcw,
-  Sparkles,
+  Smartphone,
 } from "lucide-react";
 import type {
   AnalysisPayload,
@@ -13,14 +13,6 @@ import type {
   CameraFrameDecision,
   FramePerception,
 } from "../types";
-
-interface OverlayToggles {
-  boxes: boolean;
-  trackIds: boolean;
-  speakerRing: boolean;
-  attentionGrid: boolean;
-  cropRect: boolean;
-}
 
 interface DualPanePlayerProps {
   originalUrl: string | null;
@@ -34,9 +26,9 @@ interface DualPanePlayerProps {
 }
 
 const ASPECT_CLASS: Record<AspectRatio, string> = {
-  "9:16": "aspect-[9/16] max-h-[420px]",
-  "4:5": "aspect-[4/5] max-h-[420px]",
-  "1:1": "aspect-square max-h-[420px]",
+  "9:16": "aspect-[9/16] max-h-[430px]",
+  "4:5": "aspect-[4/5] max-h-[430px]",
+  "1:1": "aspect-square max-h-[430px]",
 };
 
 function findNearestFrame<T extends { frame_idx: number }>(
@@ -51,7 +43,11 @@ function findNearestFrame<T extends { frame_idx: number }>(
     if (items[mid].frame_idx < frameIdx) lo = mid + 1;
     else hi = mid;
   }
-  if (lo > 0 && Math.abs(items[lo - 1].frame_idx - frameIdx) < Math.abs(items[lo].frame_idx - frameIdx)) {
+  if (
+    lo > 0 &&
+    Math.abs(items[lo - 1].frame_idx - frameIdx) <
+      Math.abs(items[lo].frame_idx - frameIdx)
+  ) {
     return items[lo - 1];
   }
   return items[lo];
@@ -74,35 +70,31 @@ export const DualPanePlayer: React.FC<DualPanePlayerProps> = ({
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [overlays, setOverlays] = useState<OverlayToggles>({
-    boxes: true,
-    trackIds: true,
-    speakerRing: true,
-    attentionGrid: false,
-    cropRect: true,
-  });
+  const [showBoxes, setShowBoxes] = useState(true);
+  const [showCrop, setShowCrop] = useState(true);
+  const [showSafeZone, setShowSafeZone] = useState(false);
 
-  const fps = analysis?.meta.fps || 30;
+  const fps = analysis?.meta.fps || 25;
+  const isTrimmedOutput =
+    analysis?.config.clip_mode === "remove_silence" ||
+    analysis?.config.clip_mode === "custom_trim";
 
-  // Handle external seek requests (e.g. from timeline click)
   useEffect(() => {
     if (seekTime === null) return;
     if (origRef.current) {
       origRef.current.currentTime = seekTime;
     }
-    if (reframedRef.current && reframedUrl) {
+    if (reframedRef.current && reframedUrl && !isTrimmedOutput) {
       reframedRef.current.currentTime = seekTime;
     }
     setCurrentTime(seekTime);
-  }, [seekTime, reframedUrl]);
+  }, [seekTime, reframedUrl, isTrimmedOutput]);
 
-  // Reset play state when video URL changes
   useEffect(() => {
     setIsPlaying(false);
     setCurrentTime(0);
   }, [originalUrl, reframedUrl]);
 
-  // requestAnimationFrame loop for canvas overlay + dual-pane sync
   useEffect(() => {
     let rafId = 0;
 
@@ -112,7 +104,10 @@ export const DualPanePlayer: React.FC<DualPanePlayerProps> = ({
       if (video && canvas) {
         const rect = video.getBoundingClientRect();
         if (rect.width > 0 && rect.height > 0) {
-          if (canvas.width !== Math.round(rect.width) || canvas.height !== Math.round(rect.height)) {
+          if (
+            canvas.width !== Math.round(rect.width) ||
+            canvas.height !== Math.round(rect.height)
+          ) {
             canvas.width = Math.round(rect.width);
             canvas.height = Math.round(rect.height);
           }
@@ -137,48 +132,17 @@ export const DualPanePlayer: React.FC<DualPanePlayerProps> = ({
               const w = canvas.width;
               const h = canvas.height;
 
-              // 1. Attention / Motion Grid
-              if (overlays.attentionGrid && frame?.attention_grid && frame.attention_grid.length > 0) {
-                const grid = frame.attention_grid;
-                const rows = grid.length;
-                const cols = grid[0]?.length || 1;
-                const cellW = w / cols;
-                const cellH = h / rows;
-                for (let r = 0; r < rows; r++) {
-                  for (let c = 0; c < cols; c++) {
-                    const val = Math.max(0, Math.min(1, grid[r][c] || 0));
-                    if (val > 0.05) {
-                      ctx.fillStyle = `rgba(245, 158, 11, ${val * 0.35})`;
-                      ctx.fillRect(c * cellW, r * cellH, cellW, cellH);
-                    }
-                  }
-                }
-                if (frame.motion_centroid) {
-                  const [mx, my] = frame.motion_centroid;
-                  ctx.beginPath();
-                  ctx.arc(mx * w, my * h, 6, 0, Math.PI * 2);
-                  ctx.fillStyle = "rgba(245, 158, 11, 0.9)";
-                  ctx.fill();
-                }
-              }
-
-              // 2. Virtual Crop Rectangles
-              if (overlays.cropRect && decision) {
+              if (showCrop && decision) {
                 if (decision.mode === "wide_blur") {
                   ctx.strokeStyle = "#a855f7";
                   ctx.lineWidth = 2.5;
                   ctx.strokeRect(2, 2, w - 4, h - 4);
-                  ctx.fillStyle = "rgba(168, 85, 247, 0.92)";
-                  ctx.fillRect(8, 8, 185, 20);
+                  ctx.fillStyle = "rgba(168, 85, 247, 0.9)";
+                  ctx.fillRect(8, 8, 150, 20);
                   ctx.fillStyle = "#ffffff";
                   ctx.font = "600 11px Inter, sans-serif";
-                  ctx.fillText(
-                    `WIDE BLUR (${decision.director_reason || "Multi-Subject"})`,
-                    14,
-                    22
-                  );
+                  ctx.fillText("WIDE BLUR", 14, 22);
                 } else {
-                  // Dim outside crop
                   ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
                   ctx.fillRect(0, 0, w, h);
 
@@ -189,128 +153,76 @@ export const DualPanePlayer: React.FC<DualPanePlayerProps> = ({
                     const ch = (crop.y2 - crop.y1) * h;
 
                     ctx.clearRect(cx1, cy1, cw, ch);
-                    ctx.strokeStyle = decision.mode === "split" ? "#38bdf8" : "#f59e0b";
+                    ctx.strokeStyle =
+                      decision.mode === "split" ? "#38bdf8" : "#f59e0b";
                     ctx.lineWidth = 2.5;
                     ctx.strokeRect(cx1, cy1, cw, ch);
 
-                    // Rule of thirds guides inside crop
-                    ctx.strokeStyle = "rgba(255,255,255,0.18)";
-                    ctx.lineWidth = 1;
-                    ctx.beginPath();
-                    ctx.moveTo(cx1 + cw / 3, cy1);
-                    ctx.lineTo(cx1 + cw / 3, cy1 + ch);
-                    ctx.moveTo(cx1 + (2 * cw) / 3, cy1);
-                    ctx.lineTo(cx1 + (2 * cw) / 3, cy1 + ch);
-                    ctx.stroke();
-
-                    // Label
-                    ctx.fillStyle = decision.mode === "split" ? "#38bdf8" : "#f59e0b";
+                    ctx.fillStyle =
+                      decision.mode === "split" ? "#38bdf8" : "#f59e0b";
                     ctx.font = "600 11px Inter, sans-serif";
                     const zoomTag =
                       decision.zoom_scale && decision.zoom_scale > 1.03
                         ? ` · ${decision.zoom_scale.toFixed(2)}x`
                         : "";
-                    const reasonTag = decision.director_reason
-                      ? ` · ${decision.director_reason}`
-                      : "";
                     const label =
                       decision.mode === "split"
-                        ? `SPLIT ${idx + 1}${reasonTag}`
-                        : `CROP${zoomTag}${reasonTag}`;
+                        ? `PANEL ${idx + 1}`
+                        : `FRAME${zoomTag}`;
                     ctx.fillText(label, cx1 + 6, Math.max(14, cy1 + 15));
                   });
                 }
               }
 
-              // 3. Tracked Subjects (Boxes, Track IDs, Active Speaker Ring, Expression, HOI, Pin)
-              if (frame && (overlays.boxes || overlays.trackIds || overlays.speakerRing)) {
+              if (showBoxes && frame) {
                 for (const trk of frame.tracks) {
                   const x1 = trk.bbox.x1 * w;
                   const y1 = trk.bbox.y1 * h;
                   const bw = (trk.bbox.x2 - trk.bbox.x1) * w;
                   const bh = (trk.bbox.y2 - trk.bbox.y1) * h;
-                  const isPinned = pinnedTrackId !== null && trk.track_id === pinnedTrackId;
-                  const hasExpr = (trk.expression_score ?? 0) >= 0.42;
+                  const isPinned =
+                    pinnedTrackId !== null && trk.track_id === pinnedTrackId;
                   const hasHoi = (trk.hoi_score ?? 0) >= 0.32;
 
-                  if (overlays.boxes) {
-                    ctx.strokeStyle = isPinned
-                      ? "#facc15"
-                      : trk.is_speaking
-                        ? "#10b981"
-                        : hasHoi
-                          ? "#06b6d4"
-                          : "#60a5fa";
-                    ctx.lineWidth = isPinned || trk.is_speaking ? 2.5 : 1.5;
-                    ctx.strokeRect(x1, y1, bw, bh);
+                  ctx.strokeStyle = isPinned
+                    ? "#facc15"
+                    : trk.is_speaking
+                      ? "#10b981"
+                      : hasHoi
+                        ? "#06b6d4"
+                        : "#60a5fa";
+                  ctx.lineWidth = isPinned || trk.is_speaking ? 2.5 : 1.5;
+                  ctx.strokeRect(x1, y1, bw, bh);
 
-                    if (trk.face_bbox) {
-                      const fx1 = trk.face_bbox.x1 * w;
-                      const fy1 = trk.face_bbox.y1 * h;
-                      const fw = (trk.face_bbox.x2 - trk.face_bbox.x1) * w;
-                      const fh = (trk.face_bbox.y2 - trk.face_bbox.y1) * h;
-                      ctx.strokeStyle = hasExpr
-                        ? "#e879f9"
-                        : trk.is_speaking
-                          ? "#34d399"
-                          : "#93c5fd";
-                      ctx.lineWidth = hasExpr ? 2.2 : 1.5;
-                      ctx.strokeRect(fx1, fy1, fw, fh);
-                    }
-                  }
-
-                  if (overlays.speakerRing && (trk.is_speaking || hasExpr)) {
-                    const anchor = trk.face_bbox || trk.bbox;
-                    const cx = ((anchor.x1 + anchor.x2) / 2) * w;
-                    const cy = ((anchor.y1 + anchor.y2) / 2) * h;
-                    const r = Math.max(18, ((anchor.x2 - anchor.x1) * w) * 0.65);
-                    ctx.beginPath();
-                    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-                    ctx.strokeStyle = hasExpr && !trk.is_speaking
-                      ? "rgba(232, 121, 249, 0.9)"
-                      : "rgba(16, 185, 129, 0.85)";
-                    ctx.lineWidth = 2.5;
-                    ctx.stroke();
-                  }
-
-                  if (overlays.trackIds) {
-                    const parts: string[] = [];
-                    if (isPinned) parts.push("PIN");
-                    parts.push(`#${trk.track_id}`);
-                    if (trk.is_speaking) parts.push(`SPK ${(trk.asd_score * 100).toFixed(0)}%`);
-                    else if (trk.label !== "person") parts.push(`${trk.label}`);
-                    else parts.push(`ASD ${(trk.asd_score * 100).toFixed(0)}%`);
-                    if (hasExpr) parts.push(`⚡${trk.expression_label || "react"}`);
-                    if (hasHoi) parts.push(`✋HOI ${(100 * (trk.hoi_score ?? 0)).toFixed(0)}%`);
-
-                    const tag = parts.join(" · ");
-                    ctx.font = "600 11px Inter, sans-serif";
-                    const tw = ctx.measureText(tag).width + 10;
-                    const ty = Math.max(16, y1 - 4);
-                    ctx.fillStyle = isPinned
-                      ? "rgba(250, 204, 21, 0.92)"
-                      : trk.is_speaking
-                        ? "rgba(16, 185, 129, 0.9)"
-                        : hasExpr
-                          ? "rgba(192, 38, 211, 0.9)"
-                          : hasHoi
-                            ? "rgba(8, 145, 178, 0.9)"
-                            : "rgba(24, 24, 27, 0.85)";
-                    ctx.fillRect(x1, ty - 14, tw, 17);
-                    ctx.fillStyle = isPinned || trk.is_speaking ? "#022c22" : "#f4f4f5";
-                    ctx.fillText(tag, x1 + 5, ty - 2);
-                  }
+                  const tag = isPinned
+                    ? `PINNED #${trk.track_id}`
+                    : trk.is_speaking
+                      ? `#${trk.track_id} Speaking`
+                      : trk.label !== "person"
+                        ? `#${trk.track_id} ${trk.label}`
+                        : `#${trk.track_id}`;
+                  ctx.font = "600 11px Inter, sans-serif";
+                  const tw = ctx.measureText(tag).width + 10;
+                  const ty = Math.max(16, y1 - 4);
+                  ctx.fillStyle = isPinned
+                    ? "rgba(250, 204, 21, 0.92)"
+                    : trk.is_speaking
+                      ? "rgba(16, 185, 129, 0.9)"
+                      : "rgba(24, 24, 27, 0.85)";
+                  ctx.fillRect(x1, ty - 14, tw, 17);
+                  ctx.fillStyle =
+                    isPinned || trk.is_speaking ? "#022c22" : "#f4f4f5";
+                  ctx.fillText(tag, x1 + 5, ty - 2);
                 }
               }
             }
           }
         }
 
-        // Keep reframed video synced to original video
         const refVid = reframedRef.current;
-        if (refVid && reframedUrl && !video.paused) {
+        if (refVid && reframedUrl && !isTrimmedOutput && !video.paused) {
           const drift = Math.abs(refVid.currentTime - video.currentTime);
-          if (drift > 0.08) {
+          if (drift > 0.09) {
             refVid.currentTime = video.currentTime;
           }
           if (refVid.paused) {
@@ -323,10 +235,11 @@ export const DualPanePlayer: React.FC<DualPanePlayerProps> = ({
 
     rafId = requestAnimationFrame(drawOverlay);
     return () => cancelAnimationFrame(rafId);
-  }, [analysis, fps, overlays, pinnedTrackId, reframedUrl]);
+  }, [analysis, fps, showBoxes, showCrop, pinnedTrackId, reframedUrl, isTrimmedOutput]);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!analysis || !onPinTrack || !canvasRef.current || !origRef.current) return;
+    if (!analysis || !onPinTrack || !canvasRef.current || !origRef.current)
+      return;
     const rect = canvasRef.current.getBoundingClientRect();
     const nx = (e.clientX - rect.left) / Math.max(1, rect.width);
     const ny = (e.clientY - rect.top) / Math.max(1, rect.height);
@@ -359,7 +272,7 @@ export const DualPanePlayer: React.FC<DualPanePlayerProps> = ({
     if (!orig) return;
     if (orig.paused) {
       orig.play().catch(() => {});
-      if (refVid && reframedUrl) {
+      if (refVid && reframedUrl && !isTrimmedOutput) {
         refVid.currentTime = orig.currentTime;
         refVid.play().catch(() => {});
       }
@@ -374,20 +287,20 @@ export const DualPanePlayer: React.FC<DualPanePlayerProps> = ({
   const handleScrub = (e: React.ChangeEvent<HTMLInputElement>) => {
     const t = parseFloat(e.target.value);
     if (origRef.current) origRef.current.currentTime = t;
-    if (reframedRef.current && reframedUrl) reframedRef.current.currentTime = t;
+    if (reframedRef.current && reframedUrl && !isTrimmedOutput) {
+      reframedRef.current.currentTime = t;
+    }
     setCurrentTime(t);
     onTimeUpdate(t, Math.round(t * fps));
   };
 
   const handleRestart = () => {
     if (origRef.current) origRef.current.currentTime = 0;
-    if (reframedRef.current && reframedUrl) reframedRef.current.currentTime = 0;
+    if (reframedRef.current && reframedUrl && !isTrimmedOutput) {
+      reframedRef.current.currentTime = 0;
+    }
     setCurrentTime(0);
     onTimeUpdate(0, 0);
-  };
-
-  const toggleOverlay = (key: keyof OverlayToggles) => {
-    setOverlays((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
   const formatTime = (sec: number) => {
@@ -399,38 +312,54 @@ export const DualPanePlayer: React.FC<DualPanePlayerProps> = ({
 
   return (
     <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-3">
-      {/* Overlay toggles bar */}
+      {/* Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-zinc-800/80">
-        <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-400">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
           <Eye className="w-3.5 h-3.5 text-amber-400" />
-          <span>Telemetry Overlays:</span>
-          {(
-            [
-              ["boxes", "Face/Person Boxes"],
-              ["trackIds", "Track IDs"],
-              ["speakerRing", "Speaker Ring"],
-              ["attentionGrid", "Attention Grid"],
-              ["cropRect", "Crop Window"],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => toggleOverlay(key)}
-              className={`px-2 py-0.5 rounded text-xs transition-colors ${
-                overlays[key]
-                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                  : "bg-zinc-800 text-zinc-400 border border-zinc-700 hover:text-zinc-200"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+          <button
+            type="button"
+            onClick={() => setShowBoxes((v) => !v)}
+            className={`px-2 py-0.5 rounded border text-xs cursor-pointer ${
+              showBoxes
+                ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                : "bg-zinc-800 text-zinc-400 border-zinc-700"
+            }`}
+          >
+            Subject Boxes
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowCrop((v) => !v)}
+            className={`px-2 py-0.5 rounded border text-xs cursor-pointer ${
+              showCrop
+                ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                : "bg-zinc-800 text-zinc-400 border-zinc-700"
+            }`}
+          >
+            Crop Frame
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowSafeZone((v) => !v)}
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-xs cursor-pointer ${
+              showSafeZone
+                ? "bg-sky-500/20 text-sky-300 border-sky-500/40"
+                : "bg-zinc-800 text-zinc-400 border-zinc-700"
+            }`}
+          >
+            <Smartphone className="w-3 h-3" />
+            Reels Safe Zone
+          </button>
+          {analysis && onPinTrack && (
+            <span className="text-[11px] text-zinc-500 hidden sm:inline">
+              Tip: Click any person or object to lock focus
+            </span>
+          )}
         </div>
 
         {reframedUrl && (
           <a
-            href={`${reframedUrl}?download=1`}
+            href={`${reframedUrl}${reframedUrl.includes("?") ? "&" : "?"}download=1`}
             download="cinecrop_reframed.mp4"
             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors"
           >
@@ -442,13 +371,16 @@ export const DualPanePlayer: React.FC<DualPanePlayerProps> = ({
 
       {/* Dual-Pane Video Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-        {/* Left: 16:9 Original + Canvas */}
+        {/* Left: 16:9 Original */}
         <div className="lg:col-span-8 space-y-1.5">
           <div className="flex items-center justify-between text-xs text-zinc-400">
-            <span className="font-medium text-zinc-200">Original Source (16:9)</span>
+            <span className="font-medium text-zinc-200">
+              Original Video {analysis ? `— ${analysis.original_filename}` : ""}
+            </span>
             {analysis && (
               <span className="font-mono text-[11px] text-zinc-400">
-                {analysis.meta.width}x{analysis.meta.height} @ {analysis.meta.fps.toFixed(1)} fps
+                {analysis.meta.width}x{analysis.meta.height} ·{" "}
+                {analysis.meta.duration_sec.toFixed(1)}s
               </span>
             )}
           </div>
@@ -470,21 +402,24 @@ export const DualPanePlayer: React.FC<DualPanePlayerProps> = ({
                   }}
                   onEnded={() => {
                     setIsPlaying(false);
-                    if (reframedRef.current) reframedRef.current.pause();
+                    if (reframedRef.current && !isTrimmedOutput) {
+                      reframedRef.current.pause();
+                    }
                   }}
                 />
                 <canvas
                   ref={canvasRef}
                   onClick={handleCanvasClick}
-                  title={analysis && onPinTrack ? "Click any person or object to Pin/Unpin focus" : undefined}
                   className={`absolute inset-0 w-full h-full ${
-                    analysis && onPinTrack ? "pointer-events-auto cursor-pointer" : "pointer-events-none"
+                    analysis && onPinTrack
+                      ? "pointer-events-auto cursor-pointer"
+                      : "pointer-events-none"
                   }`}
                 />
               </>
             ) : (
               <div className="flex items-center justify-center h-full text-sm text-zinc-500">
-                Select a sample clip or upload a video to begin
+                Upload a video to begin
               </div>
             )}
           </div>
@@ -494,11 +429,12 @@ export const DualPanePlayer: React.FC<DualPanePlayerProps> = ({
         <div className="lg:col-span-4 space-y-1.5 flex flex-col items-center">
           <div className="w-full flex items-center justify-between text-xs text-zinc-400">
             <span className="font-medium text-zinc-200">
-              Reframed Output ({aspectRatio})
+              Output ({aspectRatio} ·{" "}
+              {analysis?.config.export_resolution === "hd_1080p" ? "1080p HD" : "720p"})
             </span>
-            {analysis?.config.enable_split_screen && (
-              <span className="inline-flex items-center gap-1 text-[11px] text-sky-400">
-                <Sparkles className="w-3 h-3" /> Auto-Split
+            {isTrimmedOutput && analysis?.trimmed_duration_sec && (
+              <span className="font-mono text-[11px] text-emerald-400">
+                {analysis.trimmed_duration_sec.toFixed(1)}s
               </span>
             )}
           </div>
@@ -506,16 +442,35 @@ export const DualPanePlayer: React.FC<DualPanePlayerProps> = ({
             className={`relative w-full ${ASPECT_CLASS[aspectRatio]} bg-black rounded-lg overflow-hidden border border-zinc-800 flex items-center justify-center`}
           >
             {reframedUrl ? (
-              <video
-                ref={reframedRef}
-                src={reframedUrl}
-                muted
-                playsInline
-                className="w-full h-full object-contain"
-              />
+              <>
+                <video
+                  ref={reframedRef}
+                  src={reframedUrl}
+                  muted={!isTrimmedOutput}
+                  controls={isTrimmedOutput}
+                  playsInline
+                  className="w-full h-full object-contain"
+                />
+                {showSafeZone && (
+                  <div className="absolute inset-0 pointer-events-none">
+                    {/* Right-side Reels/TikTok icon bar zone */}
+                    <div className="absolute right-1.5 bottom-16 w-10 h-44 rounded-lg border border-rose-400/60 bg-rose-500/15 flex items-center justify-center">
+                      <span className="text-[9px] font-semibold text-rose-200 -rotate-90 whitespace-nowrap">
+                        UI ICONS
+                      </span>
+                    </div>
+                    {/* Bottom caption danger zone */}
+                    <div className="absolute left-0 right-0 bottom-0 h-16 border-t border-rose-400/60 bg-rose-500/15 flex items-center justify-center">
+                      <span className="text-[10px] font-semibold text-rose-200">
+                        CAPTION / BUTTON SAFE ZONE
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </>
             ) : (
               <div className="p-4 text-center text-xs text-zinc-500">
-                Run the reframing pipeline to preview the {aspectRatio} output
+                Click Render Video to preview your {aspectRatio} output
               </div>
             )}
           </div>
@@ -528,8 +483,7 @@ export const DualPanePlayer: React.FC<DualPanePlayerProps> = ({
           type="button"
           onClick={togglePlay}
           disabled={!originalUrl}
-          className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-zinc-100 transition-colors"
-          title={isPlaying ? "Pause" : "Play"}
+          className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-zinc-100 transition-colors cursor-pointer"
         >
           {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
         </button>
@@ -537,8 +491,7 @@ export const DualPanePlayer: React.FC<DualPanePlayerProps> = ({
           type="button"
           onClick={handleRestart}
           disabled={!originalUrl}
-          className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-zinc-300 transition-colors"
-          title="Restart"
+          className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-zinc-300 transition-colors cursor-pointer"
         >
           <RotateCcw className="w-4 h-4" />
         </button>
@@ -554,7 +507,7 @@ export const DualPanePlayer: React.FC<DualPanePlayerProps> = ({
           className="flex-1 accent-amber-500 cursor-pointer"
         />
 
-        <div className="font-mono text-xs text-zinc-400 min-w-[115px] text-right">
+        <div className="font-mono text-xs text-zinc-400 min-w-[110px] text-right">
           {formatTime(currentTime)} / {formatTime(duration)}
         </div>
       </div>

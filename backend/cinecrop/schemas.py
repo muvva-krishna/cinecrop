@@ -55,8 +55,6 @@ class TrackedSubject(BaseModel):
     conf: float = 1.0
     asd_score: float = 0.0
     is_speaking: bool = False
-    expression_score: float = 0.0
-    expression_label: str | None = None
     dominance_score: float = 0.0
     hoi_score: float = 0.0
     subject_rank: int | None = None
@@ -90,6 +88,17 @@ class CropRect(BaseModel):
     y1: float
     x2: float
     y2: float
+
+
+class TimeSegment(BaseModel):
+    """Kept time interval [start_sec, end_sec] in source video coordinates."""
+
+    start_sec: float = Field(ge=0.0)
+    end_sec: float = Field(gt=0.0)
+
+
+PresetMode = Literal["podcast_smart", "speaker_focus", "split_cohost", "product_demo"]
+ClipMode = Literal["full", "remove_silence", "best_moments", "custom_trim"]
 
 
 class SegmentOverride(BaseModel):
@@ -133,6 +142,10 @@ class PlannerConfig(BaseModel):
     planner: Literal["center_crop", "raw_tracker", "kalman_deadband", "l1_optimal"] = "l1_optimal"
     asd_mode: Literal["light_asd", "heuristic"] = "light_asd"
     aspect_ratio: Literal["9:16", "4:5", "1:1"] = "9:16"
+    preset_mode: PresetMode | None = "podcast_smart"
+    clip_mode: ClipMode = "full"
+    clip_start_sec: float | None = None
+    clip_end_sec: float | None = None
     enable_split_screen: bool = True
     enable_vlm_judge: bool = False
     director_mode: Literal[
@@ -140,19 +153,17 @@ class PlannerConfig(BaseModel):
         "pan_zoom_only",
         "split_screen_only",
         "speaker_lock",
-        "reaction_aware",
     ] = "auto_director"
     zoom_style: Literal["smooth_cinematic", "creator_punch_in", "off"] = "smooth_cinematic"
-    max_zoom: float = Field(default=1.35, ge=1.0, le=1.6)
+    max_zoom: float = Field(default=1.25, ge=1.0, le=1.6)
     subject_priority: Literal[
         "auto_hoi",
         "human_only",
         "object_focus",
         "human_object_split",
-    ] = "auto_hoi"
-    dominance_bias: float = Field(default=0.60, ge=0.0, le=1.0)
-    reaction_sensitivity: float = Field(default=0.65, ge=0.0, le=1.0)
-    split_tendency: float = Field(default=0.55, ge=0.0, le=1.0)
+    ] = "human_only"
+    dominance_bias: float = Field(default=0.65, ge=0.0, le=1.0)
+    split_tendency: float = Field(default=0.58, ge=0.0, le=1.0)
     wide_fallback: bool = True
     split_active_border: bool = True
     export_resolution: Literal["standard", "hd_1080p"] = "standard"
@@ -203,6 +214,8 @@ class AnalysisPayload(BaseModel):
     """Full analysis payload persisted per job and served to the frontend."""
 
     job_id: str
+    original_filename: str = "video.mp4"
+    created_at: str = ""
     meta: VideoMeta
     config: PlannerConfig
     shots: list[ShotSegment]
@@ -210,3 +223,5 @@ class AnalysisPayload(BaseModel):
     trajectories: dict[str, PlannerTrajectory]
     vlm_judge: VLMJudgeResult | None = None
     highlights: list[HighlightClip] = Field(default_factory=list)
+    keep_segments: list[TimeSegment] = Field(default_factory=list)
+    trimmed_duration_sec: float | None = None
