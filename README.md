@@ -6,12 +6,11 @@ CineCrop turns widescreen (`16:9`) podcasts, interviews, and product videos into
 
 ---
 
-## Before & After Demo
+## Output Demo (Full 40s Reframed Clip)
 
-![CineCrop Before and After Reframing](docs/assets/before_after.gif)
+- **Watch / Download (`9:16` Podcast Smart Cut output):** [docs/assets/demo_reframed.mp4](docs/assets/demo_reframed.mp4)
 
-- **Before (`16:9` widescreen input):** [docs/assets/before.mp4](docs/assets/before.mp4)
-- **After (`9:16` Podcast Smart Cut output):** [docs/assets/after.mp4](docs/assets/after.mp4)
+<video src="docs/assets/demo_reframed.mp4" controls width="360"></video>
 
 ---
 
