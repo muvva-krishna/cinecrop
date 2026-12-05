@@ -256,6 +256,74 @@ def _in_keep_segments(ts: float, segments: list[TimeSegment]) -> bool:
     return False
 
 
+def _detect_output_fps(src_path: Path, meta: VideoMeta) -> float:
+    """Return a clean CFR output FPS (30.0 for VFR sources; source FPS for CFR sources)."""
+    cmd = [
+        "ffprobe",
+        "-v",
+        "quiet",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "stream=r_frame_rate,avg_frame_rate",
+        "-of",
+        "json",
+        str(src_path),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if res.returncode == 0 and res.stdout.strip():
+        try:
+            streams = json.loads(res.stdout).get("streams", [])
+            if streams:
+                r_fps = _parse_fps(streams[0].get("r_frame_rate"))
+                avg_fps = _parse_fps(streams[0].get("avg_frame_rate"))
+                if abs(r_fps - avg_fps) > 1.0 or avg_fps > 60.5:
+                    return 30.0
+                # Non-integer fractional VFR average rates (e.g. 36.6241)
+                if abs(avg_fps - round(avg_fps)) > 0.15 and abs(avg_fps - 29.97) > 0.05 and abs(avg_fps - 23.976) > 0.05 and abs(avg_fps - 59.94) > 0.05:
+                    return 30.0
+        except Exception:
+            pass
+    return float(meta.fps) if meta.fps > 0 else 25.0
+
+
+def _iter_cfr_resampled_frames(
+    src_path: Path,
+    target_segments: list[tuple[float, int]],
+    out_fps: float,
+) -> Iterator[tuple[int, np.ndarray]]:
+    """
+    Stream source frames once and emit nearest-PTS frames at exact CFR timestamps.
+
+    target_segments: list of (seg_start_sec, n_frames) in ascending order.
+    """
+    src_iter = iter_video_frames(src_path)
+    try:
+        curr_idx, curr_ts, curr_frame = next(src_iter)
+    except StopIteration:
+        return
+
+    try:
+        nxt_item: tuple[int, float, np.ndarray] | None = next(src_iter)
+    except StopIteration:
+        nxt_item = None
+
+    for seg_start, n_frames in target_segments:
+        for k in range(n_frames):
+            t_out = seg_start + (k / out_fps)
+            while nxt_item is not None and nxt_item[1] <= t_out:
+                curr_idx, curr_ts, curr_frame = nxt_item
+                try:
+                    nxt_item = next(src_iter)
+                except StopIteration:
+                    nxt_item = None
+
+            if nxt_item is not None and abs(nxt_item[1] - t_out) < abs(curr_ts - t_out):
+                yield nxt_item[0], nxt_item[2]
+            else:
+                yield curr_idx, curr_frame
+
+
 def render_reframed_video(
     video_path: str | Path,
     decisions: list[CameraFrameDecision],
@@ -268,19 +336,20 @@ def render_reframed_video(
     end_sec: float | None = None,
     keep_segments: list[TimeSegment] | None = None,
 ) -> Path:
-    """Render reframed video by piping BGR24 frames into ffmpeg and muxing original audio."""
+    """Render reframed video by piping PTS-aligned CFR BGR24 frames into ffmpeg and muxing audio."""
     src_path = Path(video_path)
     dst_path = Path(out_path)
     dst_path.parent.mkdir(parents=True, exist_ok=True)
 
     meta = probe_video(src_path)
+    out_fps = _detect_output_fps(src_path, meta)
+
     if target_size is not None:
         out_w, out_h = target_size
     elif export_resolution == "hd_1080p":
         out_w, out_h = ASPECT_DIMENSIONS_HD.get(aspect_ratio, (1080, 1920))
     else:
         out_w, out_h = ASPECT_DIMENSIONS.get(aspect_ratio, (540, 960))
-    # Ensure even dimensions for yuv420p
     out_w = out_w & ~1
     out_h = out_h & ~1
 
@@ -293,6 +362,18 @@ def render_reframed_video(
         kept_dur = sum(max(0.0, s.end_sec - s.start_sec) for s in keep_segments)
         if kept_dur < meta.duration_sec - 0.25 or len(keep_segments) > 1:
             active_segments = keep_segments
+
+    target_segments: list[tuple[float, int]] = []
+    if active_segments is not None:
+        for seg in active_segments:
+            n_seg = max(1, int(round((seg.end_sec - seg.start_sec) * out_fps)))
+            target_segments.append((float(seg.start_sec), n_seg))
+    elif clip_start is not None and clip_end is not None and clip_end > clip_start:
+        n_seg = max(1, int(round((clip_end - clip_start) * out_fps)))
+        target_segments.append((clip_start, n_seg))
+    else:
+        n_seg = max(1, int(round(meta.duration_sec * out_fps)))
+        target_segments.append((0.0, n_seg))
 
     cmd = [
         "ffmpeg",
@@ -308,7 +389,7 @@ def render_reframed_video(
         "-s",
         f"{out_w}x{out_h}",
         "-r",
-        f"{meta.fps}",
+        f"{out_fps}",
         "-i",
         "-",
     ]
@@ -318,35 +399,37 @@ def render_reframed_video(
             cmd.extend(["-i", str(src_path)])
             filter_parts: list[str] = []
             concat_inputs: list[str] = []
-            for idx_s, seg in enumerate(active_segments):
-                seg_dur = max(0.05, seg.end_sec - seg.start_sec)
-                fade_d = min(0.012, seg_dur * 0.2)
-                fade_out_st = max(0.0, seg_dur - fade_d)
+            for idx_s, (seg_s, n_seg) in enumerate(target_segments):
+                exact_dur = n_seg / out_fps
+                seg_e = seg_s + exact_dur
+                fade_d = min(0.012, exact_dur * 0.2)
+                fade_out_st = max(0.0, exact_dur - fade_d)
                 lbl = f"a{idx_s}"
                 filter_parts.append(
-                    f"[1:a]atrim=start={seg.start_sec:.3f}:end={seg.end_sec:.3f},"
+                    f"[1:a]atrim=start={seg_s:.4f}:end={seg_e:.4f},"
                     f"asetpts=PTS-STARTPTS,"
-                    f"afade=t=in:st=0:d={fade_d:.3f},"
-                    f"afade=t=out:st={fade_out_st:.3f}:d={fade_d:.3f}[{lbl}]"
+                    f"afade=t=in:st=0:d={fade_d:.4f},"
+                    f"afade=t=out:st={fade_out_st:.4f}:d={fade_d:.4f}[{lbl}]"
                 )
                 concat_inputs.append(f"[{lbl}]")
-            if len(active_segments) == 1:
+            if len(target_segments) == 1:
                 audio_filter_complex = filter_parts[0].replace(f"[{lbl}]", "[aout]")
             else:
                 audio_filter_complex = (
                     ";".join(filter_parts)
                     + ";"
                     + "".join(concat_inputs)
-                    + f"concat=n={len(active_segments)}:v=0:a=1[aout]"
+                    + f"concat=n={len(target_segments)}:v=0:a=1[aout]"
                 )
             cmd.extend(["-filter_complex", audio_filter_complex, "-map", "0:v:0", "-map", "[aout]"])
         elif clip_start is not None and clip_end is not None and clip_end > clip_start:
+            exact_dur = target_segments[0][1] / out_fps
             cmd.extend(
                 [
                     "-ss",
-                    f"{clip_start:.3f}",
+                    f"{clip_start:.4f}",
                     "-t",
-                    f"{(clip_end - clip_start):.3f}",
+                    f"{exact_dur:.4f}",
                     "-i",
                     str(src_path),
                     "-map",
@@ -384,15 +467,7 @@ def render_reframed_video(
     assert proc.stdin is not None
 
     try:
-        for frame_idx, ts, frame in iter_video_frames(src_path):
-            if active_segments is not None:
-                if not _in_keep_segments(ts, active_segments):
-                    continue
-            else:
-                if clip_start is not None and ts < clip_start - 1e-4:
-                    continue
-                if clip_end is not None and ts > clip_end + 1e-4:
-                    break
+        for frame_idx, frame in _iter_cfr_resampled_frames(src_path, target_segments, out_fps):
             dec = decision_map.get(frame_idx)
             if dec is None and frame_idx < len(decisions):
                 dec = decisions[frame_idx]

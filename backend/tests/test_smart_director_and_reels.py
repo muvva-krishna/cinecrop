@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from cinecrop.media.video_io import _compose_frame
+from cinecrop.media.video_io import _compose_frame, probe_video, render_reframed_video
 from cinecrop.planners import L1OptimalCinematographyPlanner
 from cinecrop.planners.highlights import detect_highlights
 from cinecrop.planners.podcast_clips import compute_keep_segments
@@ -237,3 +237,58 @@ def test_silence_trimmer_and_highlights_and_compositor() -> None:
         1920,
     )
     assert out_wb.shape == (1920, 1080, 3)
+
+
+def test_vfr_pts_resampling_preserves_av_sync(tmp_path) -> None:
+    """Verify render_reframed_video resamples uneven VFR timestamps onto CFR without drift."""
+    import subprocess
+    import cv2
+
+    # Build a 2.0s VFR MP4 using ffmpeg concat demuxer: 1.0s at 10fps (red) + 1.0s at 50fps (blue)
+    p1 = tmp_path / "part1.mp4"
+    p2 = tmp_path / "part2.mp4"
+    vfr = tmp_path / "vfr_input.mp4"
+    out = tmp_path / "cfr_out.mp4"
+
+    subprocess.run(
+        ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=640x360:r=10:d=1",
+         "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono:d=1", "-video_track_timescale", "90000",
+         "-c:v", "libx264", "-c:a", "aac", "-shortest", str(p1)],
+        check=True,
+    )
+    subprocess.run(
+        ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=640x360:r=50:d=1",
+         "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono:d=1", "-video_track_timescale", "90000",
+         "-c:v", "libx264", "-c:a", "aac", "-shortest", str(p2)],
+        check=True,
+    )
+    concat_txt = tmp_path / "list.txt"
+    concat_txt.write_text(f"file '{p1}'\nfile '{p2}'\n", encoding="utf-8")
+    subprocess.run(
+        ["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-c", "copy", str(vfr)],
+        check=True,
+    )
+
+    decs = [
+        CameraFrameDecision(
+            frame_idx=i,
+            mode="single",
+            crops=[CropRect(x1=0.25, y1=0.0, x2=0.75, y2=1.0)],
+            center_x=0.5,
+        )
+        for i in range(60)
+    ]
+    render_reframed_video(vfr, decs, out, aspect_ratio="9:16")
+    m = probe_video(out)
+    assert abs(m.duration_sec - 2.0) < 0.15
+
+    # At t=0.5s frame must be red (B<50, R>180); at t=1.5s frame must be blue (B>180, R<50)
+    cap = cv2.VideoCapture(str(out))
+    cap.set(cv2.CAP_PROP_POS_MSEC, 500)
+    ok1, f1 = cap.read()
+    cap.set(cv2.CAP_PROP_POS_MSEC, 1500)
+    ok2, f2 = cap.read()
+    cap.release()
+    assert ok1 and ok2
+    assert f1[100, 100, 2] > 180 and f1[100, 100, 0] < 50
+    assert f2[100, 100, 0] > 180 and f2[100, 100, 2] < 50

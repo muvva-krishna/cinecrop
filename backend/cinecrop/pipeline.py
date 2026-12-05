@@ -60,11 +60,16 @@ def _compute_frame_audio_stats(
     frame_idx: int,
     fps: float,
     sample_rate: int = 16000,
+    timestamp_sec: float | None = None,
 ) -> tuple[float, float]:
     if audio_16k is None or audio_16k.size == 0 or fps <= 0:
         return 0.0, 0.0
     samples_per_frame = int(round(sample_rate / fps))
-    center = int(round(frame_idx * (sample_rate / fps)))
+    center = (
+        int(round(timestamp_sec * sample_rate))
+        if timestamp_sec is not None
+        else int(round(frame_idx * (sample_rate / fps)))
+    )
     half = max(160, samples_per_frame // 2)
     s = max(0, center - half)
     e = min(int(audio_16k.size), center + half)
@@ -164,7 +169,9 @@ class ReframingPipeline:
             t_trk += (t3 - t2) * 1000.0
             t_mot += (t4 - t3) * 1000.0
 
-            rms, vad = _compute_frame_audio_stats(audio_16k, frame_idx, meta.fps)
+            rms, vad = _compute_frame_audio_stats(
+                audio_16k, frame_idx, meta.fps, timestamp_sec=ts
+            )
             frames.append(
                 FramePerception(
                     frame_idx=frame_idx,

@@ -63,16 +63,32 @@ def _crop_face_112(frame_bgr: np.ndarray, face_bbox: BBox | None, person_bbox: B
 
 
 def _resample_mfcc_window(
-    mfcc_all: np.ndarray, start_frame: int, num_frames: int, fps: float
+    mfcc_all: np.ndarray,
+    start_frame: int,
+    num_frames: int,
+    fps: float,
+    timestamps: Sequence[float] | None = None,
 ) -> np.ndarray:
-    """Slice/resample 100 Hz MFCCs to exact 4 * num_frames steps for [start_frame, start_frame + num_frames)."""
+    """Slice/resample 100 Hz MFCCs to exact 4 * num_frames steps using true frame timestamps when available."""
     target_steps = num_frames * 4
     if mfcc_all.shape[0] == 0 or num_frames <= 0:
         return np.zeros((target_steps, 13), dtype=np.float32)
 
-    t_start_mfcc = (start_frame / max(fps, 1.0)) * 100.0
-    t_end_mfcc = ((start_frame + num_frames) / max(fps, 1.0)) * 100.0
-    indices = np.linspace(t_start_mfcc, max(t_start_mfcc, t_end_mfcc - 1e-3), target_steps)
+    if timestamps is not None and len(timestamps) == num_frames:
+        dt = 1.0 / max(fps, 1.0)
+        idx_parts: list[np.ndarray] = []
+        for k, ts in enumerate(timestamps):
+            next_ts = timestamps[k + 1] if k + 1 < num_frames else (ts + dt)
+            span = max(0.01, min(0.15, next_ts - ts))
+            t0 = ts * 100.0
+            t1 = (ts + span) * 100.0
+            idx_parts.append(np.linspace(t0, max(t0, t1 - 1e-3), 4))
+        indices = np.concatenate(idx_parts)
+    else:
+        t_start_mfcc = (start_frame / max(fps, 1.0)) * 100.0
+        t_end_mfcc = ((start_frame + num_frames) / max(fps, 1.0)) * 100.0
+        indices = np.linspace(t_start_mfcc, max(t_start_mfcc, t_end_mfcc - 1e-3), target_steps)
+
     indices = np.clip(np.round(indices).astype(np.int64), 0, mfcc_all.shape[0] - 1)
     return mfcc_all[indices]
 
@@ -188,7 +204,10 @@ class LightASDInferencer:
                     ],
                     axis=0,
                 )
-                audio_win = _resample_mfcc_window(mfcc_all, start_f, len(run), fps)
+                win_ts = [float(frames[pos].timestamp_sec) for pos, _ in run]
+                audio_win = _resample_mfcc_window(
+                    mfcc_all, start_f, len(run), fps, timestamps=win_ts
+                )
                 probs = self.score_window(audio_win, crops)
 
                 for (pos, tr), prob in zip(run, probs):
