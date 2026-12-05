@@ -1,0 +1,180 @@
+{
+  "samples": [
+    {
+      "id": "zoom_meeting",
+      "filename": "zoom_meeting.mp4",
+      "title": "Zoom Multi-Speaker Meeting (6 Speakers)",
+      "category": "multi_person_scene",
+      "source_url": "https://archive.org/download/wtvma-Wareham_Board_of_Selectmen_Meeting_6-2-2020/Wareham_Board_of_Selectmen_Meeting_6-2-2020.mp4",
+      "commons_page": "https://archive.org/details/wtvma-Wareham_Board_of_Selectmen_Meeting_6-2-2020",
+      "license": "Public Domain / Municipal Broadcast",
+      "attribution": "Wareham Community TV / Internet Archive",
+      "start_sec": 120,
+      "duration_sec": 16,
+      "description": "6-speaker Zoom meeting grid with all participants visible in the same frame.",
+      "meta": {
+        "width": 960,
+        "height": 540,
+        "r_frame_rate": "25/1",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 16.0,
+        "size_bytes": 764055
+      }
+    },
+    {
+      "id": "podcast_two_speakers",
+      "filename": "podcast_two_speakers.mp4",
+      "title": "Two-Speaker Podcast / Video Call",
+      "category": "two_speaker_talk",
+      "source_url": "https://archive.org/download/youtube-RFG8cgcQ0fE/RFG8cgcQ0fE.mp4",
+      "commons_page": "https://archive.org/details/youtube-RFG8cgcQ0fE",
+      "license": "CC BY 3.0",
+      "attribution": "Internet Archive / CC BY 3.0",
+      "start_sec": 45,
+      "duration_sec": 16,
+      "description": "Two-speaker podcast / remote interview with both speakers visible.",
+      "meta": {
+        "width": 960,
+        "height": 540,
+        "r_frame_rate": "25/1",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 16.0,
+        "size_bytes": 1096292
+      }
+    },
+    {
+      "id": "zoom_committee_panel",
+      "filename": "zoom_committee_panel.mp4",
+      "title": "Zoom Committee Meeting (Multi-Speaker)",
+      "category": "multi_person_scene",
+      "source_url": "https://archive.org/download/bourne-finance-committee-6-1-20/17437-fincom-6-1-20-vod.mp4",
+      "commons_page": "https://archive.org/details/bourne-finance-committee-6-1-20",
+      "license": "Public Domain / Municipal Broadcast",
+      "attribution": "Bourne TV / Internet Archive",
+      "start_sec": 180,
+      "duration_sec": 16,
+      "description": "Multi-speaker Zoom committee call with participants in grid view.",
+      "meta": {
+        "width": 960,
+        "height": 540,
+        "r_frame_rate": "25/1",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 16.0,
+        "size_bytes": 755356
+      }
+    },
+    {
+      "id": "zoom_finance_panel",
+      "filename": "zoom_finance_panel.mp4",
+      "title": "Zoom Finance Panel (Multi-Speaker)",
+      "category": "multi_person_scene",
+      "source_url": "https://archive.org/download/wtvma-Wareham_Finance_Committee_Meeting_9-23-2020/Wareham_Finance_Committee_Meeting_9-23-2020.mp4",
+      "commons_page": "https://archive.org/details/wtvma-Wareham_Finance_Committee_Meeting_9-23-2020",
+      "license": "Public Domain / Municipal Broadcast",
+      "attribution": "Wareham Community TV / Internet Archive",
+      "start_sec": 240,
+      "duration_sec": 16,
+      "description": "Multi-speaker Zoom finance meeting with active discussion.",
+      "meta": {
+        "width": 960,
+        "height": 540,
+        "r_frame_rate": "25/1",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 16.0,
+        "size_bytes": 1213798
+      }
+    },
+    {
+      "id": "two_speaker_talk",
+      "filename": "two_speaker_talk.mp4",
+      "title": "Two-Speaker Interview",
+      "category": "two_speaker_talk",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/83/Bernard_Mabille_-_Interview_par_Marc_Delomez.webm",
+      "commons_page": "https://commons.wikimedia.org/wiki/File:Bernard_Mabille_-_Interview_par_Marc_Delomez.webm",
+      "license": "CC BY-SA 3.0",
+      "attribution": "Marc Delomez / Wikimedia Commons",
+      "start_sec": 30,
+      "duration_sec": 12,
+      "description": "Two-person interview conversation with alternating speakers.",
+      "meta": {
+        "width": 960,
+        "height": 540,
+        "r_frame_rate": "25/1",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 12.0,
+        "size_bytes": 2105183
+      }
+    },
+    {
+      "id": "single_presenter",
+      "filename": "single_presenter.mp4",
+      "title": "Single Presenter (TEDx Talk)",
+      "category": "single_presenter",
+      "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/eb/Happiness_is_all_in_your_mind_Gen_Kelsang_Nyema_at_TEDxGreenville_2014.webm",
+      "commons_page": "https://commons.wikimedia.org/wiki/File:Happiness_is_all_in_your_mind_Gen_Kelsang_Nyema_at_TEDxGreenville_2014.webm",
+      "license": "CC BY 3.0",
+      "attribution": "TEDxGreenville / Wikimedia Commons",
+      "start_sec": 60,
+      "duration_sec": 12,
+      "description": "Single speaker presenting on stage.",
+      "meta": {
+        "width": 960,
+        "height": 540,
+        "r_frame_rate": "25/1",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 12.0,
+        "size_bytes": 1418040
+      }
+    },
+    {
+      "id": "multi_person_scene",
+      "filename": "multi_person_scene.mp4",
+      "title": "Multi-Person Seminar Discussion",
+      "category": "multi_person_scene",
+      "source_url": "https://archive.org/download/CypriotsforCyprusFindingasolutionbyCypriotsforCypriotsSeminar/20081014_CypriotsforCyprus_SolutionbyCypriotsforCypriots_512kb.mp4",
+      "commons_page": "https://archive.org/details/CypriotsforCyprusFindingasolutionbyCypriotsforCypriotsSeminar",
+      "license": "CC BY 2.5",
+      "attribution": "Internet Archive / CC BY 2.5",
+      "start_sec": 60,
+      "duration_sec": 12,
+      "description": "Multi-person seminar discussion with several participants.",
+      "meta": {
+        "width": 960,
+        "height": 540,
+        "r_frame_rate": "25/1",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 12.0,
+        "size_bytes": 2303310
+      }
+    },
+    {
+      "id": "broll_action",
+      "filename": "broll_action.mp4",
+      "title": "NASA Wallops Rocket Launch B-Roll",
+      "category": "broll_action",
+      "source_url": "https://archive.org/download/Flickr-5817695085/Rocket_Launch_Completed_from_NASA_Wallops_video-5817695085.mp4",
+      "commons_page": "https://archive.org/details/Flickr-5817695085",
+      "license": "CC BY 2.0",
+      "attribution": "NASA Wallops / Internet Archive",
+      "start_sec": 5,
+      "duration_sec": 12,
+      "description": "NASA Wallops rocket launch B-roll with dynamic motion.",
+      "meta": {
+        "width": 960,
+        "height": 540,
+        "r_frame_rate": "25/1",
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "duration_sec": 12.0,
+        "size_bytes": 1714770
+      }
+    }
+  ]
+}

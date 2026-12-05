@@ -1,0 +1,21 @@
+{
+  "model_name": "Light-ASD (CVPR 2023)",
+  "source_repo": "Junhua-Liao/Light-ASD",
+  "checkpoint": "pretrain_AVA_CVPR.model",
+  "onnx_file": "light_asd.onnx",
+  "opset_version": 17,
+  "total_params": 1021636,
+  "onnx_size_bytes": 4110244,
+  "onnx_size_mb": 3.92,
+  "parity_max_abs_diff": 1.1175870895385742e-08,
+  "parity_passed": true,
+  "cpu_ms_per_window": 84.07,
+  "window_frames": 25,
+  "audio_sample_rate_hz": 16000,
+  "mfcc_rate_hz": 100,
+  "mfcc_dim": 13,
+  "visual_input_size": [
+    112,
+    112
+  ]
+}

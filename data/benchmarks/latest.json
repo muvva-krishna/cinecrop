@@ -1,0 +1,1056 @@
+{
+  "generated_at": "2026-12-05T13:58:30.382666+00:00",
+  "num_clips": 4,
+  "clips": [
+    {
+      "sample_id": "two_speaker_talk",
+      "title": "Two-Speaker Interview",
+      "planner": "center_crop",
+      "asd_mode": "light_asd",
+      "metrics": {
+        "subject_containment_rate": 0.4883,
+        "face_clip_rate": 0.5117,
+        "active_speaker_capture_rate": 0.3852,
+        "rule_of_thirds_alignment": 0.4314,
+        "camera_accel_rms": 0.0,
+        "camera_jerk_rms": 0.0,
+        "static_hold_ratio": 1.0,
+        "cut_reset_latency_frames": 18.75,
+        "processing_fps": 8.99,
+        "stage_timings_ms": {
+          "probe_audio_ms": 231.34,
+          "shot_detect_ms": 416.31,
+          "detect_onnx_ms": 28954.05,
+          "bytetrack_ms": 684.42,
+          "optical_flow_ms": 1895.01,
+          "asd_ms": 1065.04,
+          "planner_ms": 0.88
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "two_speaker_talk",
+      "title": "Two-Speaker Interview",
+      "planner": "raw_tracker",
+      "asd_mode": "light_asd",
+      "metrics": {
+        "subject_containment_rate": 1.0,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 1.0,
+        "rule_of_thirds_alignment": 0.5,
+        "camera_accel_rms": 0.003018,
+        "camera_jerk_rms": 0.005211,
+        "static_hold_ratio": 0.4626,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 8.99,
+        "stage_timings_ms": {
+          "probe_audio_ms": 231.34,
+          "shot_detect_ms": 416.31,
+          "detect_onnx_ms": 28954.05,
+          "bytetrack_ms": 684.42,
+          "optical_flow_ms": 1895.01,
+          "asd_ms": 1065.04,
+          "planner_ms": 5.26
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "two_speaker_talk",
+      "title": "Two-Speaker Interview",
+      "planner": "kalman_deadband",
+      "asd_mode": "light_asd",
+      "metrics": {
+        "subject_containment_rate": 1.0,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 1.0,
+        "rule_of_thirds_alignment": 0.6708,
+        "camera_accel_rms": 0.0,
+        "camera_jerk_rms": 0.0,
+        "static_hold_ratio": 1.0,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 8.99,
+        "stage_timings_ms": {
+          "probe_audio_ms": 231.34,
+          "shot_detect_ms": 416.31,
+          "detect_onnx_ms": 28954.05,
+          "bytetrack_ms": 684.42,
+          "optical_flow_ms": 1895.01,
+          "asd_ms": 1065.04,
+          "planner_ms": 10.39
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "two_speaker_talk",
+      "title": "Two-Speaker Interview",
+      "planner": "l1_optimal",
+      "asd_mode": "light_asd",
+      "metrics": {
+        "subject_containment_rate": 1.0,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 1.0,
+        "rule_of_thirds_alignment": 0.5317,
+        "camera_accel_rms": 4.7e-05,
+        "camera_jerk_rms": 1.9e-05,
+        "static_hold_ratio": 0.8878,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 8.98,
+        "stage_timings_ms": {
+          "probe_audio_ms": 231.34,
+          "shot_detect_ms": 416.31,
+          "detect_onnx_ms": 28954.05,
+          "bytetrack_ms": 684.42,
+          "optical_flow_ms": 1895.01,
+          "asd_ms": 1065.04,
+          "planner_ms": 67.47
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "two_speaker_talk",
+      "title": "Two-Speaker Interview",
+      "planner": "center_crop",
+      "asd_mode": "heuristic",
+      "metrics": {
+        "subject_containment_rate": 0.4883,
+        "face_clip_rate": 0.5117,
+        "active_speaker_capture_rate": 0.4644,
+        "rule_of_thirds_alignment": 0.4314,
+        "camera_accel_rms": 0.0,
+        "camera_jerk_rms": 0.0,
+        "static_hold_ratio": 1.0,
+        "cut_reset_latency_frames": 18.75,
+        "processing_fps": 9.29,
+        "stage_timings_ms": {
+          "probe_audio_ms": 231.34,
+          "shot_detect_ms": 416.31,
+          "detect_onnx_ms": 28954.05,
+          "bytetrack_ms": 684.42,
+          "optical_flow_ms": 1895.01,
+          "asd_ms": 7.77,
+          "planner_ms": 0.65
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "two_speaker_talk",
+      "title": "Two-Speaker Interview",
+      "planner": "raw_tracker",
+      "asd_mode": "heuristic",
+      "metrics": {
+        "subject_containment_rate": 1.0,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 1.0,
+        "rule_of_thirds_alignment": 0.5,
+        "camera_accel_rms": 0.003018,
+        "camera_jerk_rms": 0.005211,
+        "static_hold_ratio": 0.4626,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 9.29,
+        "stage_timings_ms": {
+          "probe_audio_ms": 231.34,
+          "shot_detect_ms": 416.31,
+          "detect_onnx_ms": 28954.05,
+          "bytetrack_ms": 684.42,
+          "optical_flow_ms": 1895.01,
+          "asd_ms": 7.77,
+          "planner_ms": 4.29
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "two_speaker_talk",
+      "title": "Two-Speaker Interview",
+      "planner": "kalman_deadband",
+      "asd_mode": "heuristic",
+      "metrics": {
+        "subject_containment_rate": 1.0,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 1.0,
+        "rule_of_thirds_alignment": 0.6708,
+        "camera_accel_rms": 0.0,
+        "camera_jerk_rms": 0.0,
+        "static_hold_ratio": 1.0,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 9.29,
+        "stage_timings_ms": {
+          "probe_audio_ms": 231.34,
+          "shot_detect_ms": 416.31,
+          "detect_onnx_ms": 28954.05,
+          "bytetrack_ms": 684.42,
+          "optical_flow_ms": 1895.01,
+          "asd_ms": 7.77,
+          "planner_ms": 7.9
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "two_speaker_talk",
+      "title": "Two-Speaker Interview",
+      "planner": "l1_optimal",
+      "asd_mode": "heuristic",
+      "metrics": {
+        "subject_containment_rate": 1.0,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 1.0,
+        "rule_of_thirds_alignment": 0.5317,
+        "camera_accel_rms": 4.7e-05,
+        "camera_jerk_rms": 1.9e-05,
+        "static_hold_ratio": 0.8878,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 9.27,
+        "stage_timings_ms": {
+          "probe_audio_ms": 231.34,
+          "shot_detect_ms": 416.31,
+          "detect_onnx_ms": 28954.05,
+          "bytetrack_ms": 684.42,
+          "optical_flow_ms": 1895.01,
+          "asd_ms": 7.77,
+          "planner_ms": 54.15
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "single_presenter",
+      "title": "Single Presenter (TEDx Talk)",
+      "planner": "center_crop",
+      "asd_mode": "light_asd",
+      "metrics": {
+        "subject_containment_rate": 0.0167,
+        "face_clip_rate": 1.0,
+        "active_speaker_capture_rate": 0.1789,
+        "rule_of_thirds_alignment": 0.121,
+        "camera_accel_rms": 0.0,
+        "camera_jerk_rms": 0.0,
+        "static_hold_ratio": 1.0,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 7.08,
+        "stage_timings_ms": {
+          "probe_audio_ms": 284.72,
+          "shot_detect_ms": 428.93,
+          "detect_onnx_ms": 31191.64,
+          "bytetrack_ms": 1016.4,
+          "optical_flow_ms": 2265.92,
+          "asd_ms": 7186.29,
+          "planner_ms": 1.28
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "single_presenter",
+      "title": "Single Presenter (TEDx Talk)",
+      "planner": "raw_tracker",
+      "asd_mode": "light_asd",
+      "metrics": {
+        "subject_containment_rate": 1.0,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 1.0,
+        "rule_of_thirds_alignment": 0.631,
+        "camera_accel_rms": 0.036264,
+        "camera_jerk_rms": 0.062916,
+        "static_hold_ratio": 0.8696,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 7.08,
+        "stage_timings_ms": {
+          "probe_audio_ms": 284.72,
+          "shot_detect_ms": 428.93,
+          "detect_onnx_ms": 31191.64,
+          "bytetrack_ms": 1016.4,
+          "optical_flow_ms": 2265.92,
+          "asd_ms": 7186.29,
+          "planner_ms": 13.11
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "single_presenter",
+      "title": "Single Presenter (TEDx Talk)",
+      "planner": "kalman_deadband",
+      "asd_mode": "light_asd",
+      "metrics": {
+        "subject_containment_rate": 1.0,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 0.9053,
+        "rule_of_thirds_alignment": 0.6844,
+        "camera_accel_rms": 0.037102,
+        "camera_jerk_rms": 0.064371,
+        "static_hold_ratio": 0.9967,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 7.08,
+        "stage_timings_ms": {
+          "probe_audio_ms": 284.72,
+          "shot_detect_ms": 428.93,
+          "detect_onnx_ms": 31191.64,
+          "bytetrack_ms": 1016.4,
+          "optical_flow_ms": 2265.92,
+          "asd_ms": 7186.29,
+          "planner_ms": 26.35
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "single_presenter",
+      "title": "Single Presenter (TEDx Talk)",
+      "planner": "l1_optimal",
+      "asd_mode": "light_asd",
+      "metrics": {
+        "subject_containment_rate": 1.0,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 1.0,
+        "rule_of_thirds_alignment": 0.6138,
+        "camera_accel_rms": 0.009481,
+        "camera_jerk_rms": 0.010282,
+        "static_hold_ratio": 0.8829,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 7.07,
+        "stage_timings_ms": {
+          "probe_audio_ms": 284.72,
+          "shot_detect_ms": 428.93,
+          "detect_onnx_ms": 31191.64,
+          "bytetrack_ms": 1016.4,
+          "optical_flow_ms": 2265.92,
+          "asd_ms": 7186.29,
+          "planner_ms": 77.65
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "single_presenter",
+      "title": "Single Presenter (TEDx Talk)",
+      "planner": "center_crop",
+      "asd_mode": "heuristic",
+      "metrics": {
+        "subject_containment_rate": 0.0233,
+        "face_clip_rate": 0.9845,
+        "active_speaker_capture_rate": 0.1791,
+        "rule_of_thirds_alignment": 0.1255,
+        "camera_accel_rms": 0.0,
+        "camera_jerk_rms": 0.0,
+        "static_hold_ratio": 1.0,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 8.51,
+        "stage_timings_ms": {
+          "probe_audio_ms": 284.72,
+          "shot_detect_ms": 428.93,
+          "detect_onnx_ms": 31191.64,
+          "bytetrack_ms": 1016.4,
+          "optical_flow_ms": 2265.92,
+          "asd_ms": 59.39,
+          "planner_ms": 0.97
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "single_presenter",
+      "title": "Single Presenter (TEDx Talk)",
+      "planner": "raw_tracker",
+      "asd_mode": "heuristic",
+      "metrics": {
+        "subject_containment_rate": 1.0,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 0.8657,
+        "rule_of_thirds_alignment": 0.6612,
+        "camera_accel_rms": 0.016672,
+        "camera_jerk_rms": 0.028264,
+        "static_hold_ratio": 0.8662,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 8.51,
+        "stage_timings_ms": {
+          "probe_audio_ms": 284.72,
+          "shot_detect_ms": 428.93,
+          "detect_onnx_ms": 31191.64,
+          "bytetrack_ms": 1016.4,
+          "optical_flow_ms": 2265.92,
+          "asd_ms": 59.39,
+          "planner_ms": 10.73
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "single_presenter",
+      "title": "Single Presenter (TEDx Talk)",
+      "planner": "kalman_deadband",
+      "asd_mode": "heuristic",
+      "metrics": {
+        "subject_containment_rate": 1.0,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 0.3284,
+        "rule_of_thirds_alignment": 0.6035,
+        "camera_accel_rms": 0.0,
+        "camera_jerk_rms": 0.0,
+        "static_hold_ratio": 1.0,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 8.51,
+        "stage_timings_ms": {
+          "probe_audio_ms": 284.72,
+          "shot_detect_ms": 428.93,
+          "detect_onnx_ms": 31191.64,
+          "bytetrack_ms": 1016.4,
+          "optical_flow_ms": 2265.92,
+          "asd_ms": 59.39,
+          "planner_ms": 13.75
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "single_presenter",
+      "title": "Single Presenter (TEDx Talk)",
+      "planner": "l1_optimal",
+      "asd_mode": "heuristic",
+      "metrics": {
+        "subject_containment_rate": 1.0,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 0.8657,
+        "rule_of_thirds_alignment": 0.6821,
+        "camera_accel_rms": 0.001731,
+        "camera_jerk_rms": 0.001597,
+        "static_hold_ratio": 0.9064,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 8.49,
+        "stage_timings_ms": {
+          "probe_audio_ms": 284.72,
+          "shot_detect_ms": 428.93,
+          "detect_onnx_ms": 31191.64,
+          "bytetrack_ms": 1016.4,
+          "optical_flow_ms": 2265.92,
+          "asd_ms": 59.39,
+          "planner_ms": 81.45
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "multi_person_scene",
+      "title": "Multi-Person Seminar Discussion",
+      "planner": "center_crop",
+      "asd_mode": "light_asd",
+      "metrics": {
+        "subject_containment_rate": 0.2676,
+        "face_clip_rate": 0.1724,
+        "active_speaker_capture_rate": 0.2676,
+        "rule_of_thirds_alignment": 0.2494,
+        "camera_accel_rms": 0.0,
+        "camera_jerk_rms": 0.0,
+        "static_hold_ratio": 1.0,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 6.95,
+        "stage_timings_ms": {
+          "probe_audio_ms": 310.79,
+          "shot_detect_ms": 465.36,
+          "detect_onnx_ms": 34910.41,
+          "bytetrack_ms": 597.44,
+          "optical_flow_ms": 2743.43,
+          "asd_ms": 4146.7,
+          "planner_ms": 2.14
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "multi_person_scene",
+      "title": "Multi-Person Seminar Discussion",
+      "planner": "raw_tracker",
+      "asd_mode": "light_asd",
+      "metrics": {
+        "subject_containment_rate": 0.9431,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 0.9431,
+        "rule_of_thirds_alignment": 0.5003,
+        "camera_accel_rms": 0.104438,
+        "camera_jerk_rms": 0.180157,
+        "static_hold_ratio": 0.3154,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 6.95,
+        "stage_timings_ms": {
+          "probe_audio_ms": 310.79,
+          "shot_detect_ms": 465.36,
+          "detect_onnx_ms": 34910.41,
+          "bytetrack_ms": 597.44,
+          "optical_flow_ms": 2743.43,
+          "asd_ms": 4146.7,
+          "planner_ms": 8.83
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "multi_person_scene",
+      "title": "Multi-Person Seminar Discussion",
+      "planner": "kalman_deadband",
+      "asd_mode": "light_asd",
+      "metrics": {
+        "subject_containment_rate": 0.9431,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 0.9431,
+        "rule_of_thirds_alignment": 0.7016,
+        "camera_accel_rms": 0.092404,
+        "camera_jerk_rms": 0.156208,
+        "static_hold_ratio": 0.7315,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 6.95,
+        "stage_timings_ms": {
+          "probe_audio_ms": 310.79,
+          "shot_detect_ms": 465.36,
+          "detect_onnx_ms": 34910.41,
+          "bytetrack_ms": 597.44,
+          "optical_flow_ms": 2743.43,
+          "asd_ms": 4146.7,
+          "planner_ms": 13.88
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "multi_person_scene",
+      "title": "Multi-Person Seminar Discussion",
+      "planner": "l1_optimal",
+      "asd_mode": "light_asd",
+      "metrics": {
+        "subject_containment_rate": 0.9431,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 0.9431,
+        "rule_of_thirds_alignment": 0.6038,
+        "camera_accel_rms": 0.039573,
+        "camera_jerk_rms": 0.05706,
+        "static_hold_ratio": 0.4597,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 6.94,
+        "stage_timings_ms": {
+          "probe_audio_ms": 310.79,
+          "shot_detect_ms": 465.36,
+          "detect_onnx_ms": 34910.41,
+          "bytetrack_ms": 597.44,
+          "optical_flow_ms": 2743.43,
+          "asd_ms": 4146.7,
+          "planner_ms": 82.7
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "multi_person_scene",
+      "title": "Multi-Person Seminar Discussion",
+      "planner": "center_crop",
+      "asd_mode": "heuristic",
+      "metrics": {
+        "subject_containment_rate": 0.291,
+        "face_clip_rate": 0.1724,
+        "active_speaker_capture_rate": 0.0,
+        "rule_of_thirds_alignment": 0.2642,
+        "camera_accel_rms": 0.0,
+        "camera_jerk_rms": 0.0,
+        "static_hold_ratio": 1.0,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 7.68,
+        "stage_timings_ms": {
+          "probe_audio_ms": 310.79,
+          "shot_detect_ms": 465.36,
+          "detect_onnx_ms": 34910.41,
+          "bytetrack_ms": 597.44,
+          "optical_flow_ms": 2743.43,
+          "asd_ms": 25.45,
+          "planner_ms": 0.84
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "multi_person_scene",
+      "title": "Multi-Person Seminar Discussion",
+      "planner": "raw_tracker",
+      "asd_mode": "heuristic",
+      "metrics": {
+        "subject_containment_rate": 0.9431,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 1.0,
+        "rule_of_thirds_alignment": 0.5,
+        "camera_accel_rms": 0.086604,
+        "camera_jerk_rms": 0.150163,
+        "static_hold_ratio": 0.2987,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 7.68,
+        "stage_timings_ms": {
+          "probe_audio_ms": 310.79,
+          "shot_detect_ms": 465.36,
+          "detect_onnx_ms": 34910.41,
+          "bytetrack_ms": 597.44,
+          "optical_flow_ms": 2743.43,
+          "asd_ms": 25.45,
+          "planner_ms": 8.15
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "multi_person_scene",
+      "title": "Multi-Person Seminar Discussion",
+      "planner": "kalman_deadband",
+      "asd_mode": "heuristic",
+      "metrics": {
+        "subject_containment_rate": 0.9431,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 1.0,
+        "rule_of_thirds_alignment": 0.7784,
+        "camera_accel_rms": 0.059241,
+        "camera_jerk_rms": 0.102952,
+        "static_hold_ratio": 0.7315,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 7.68,
+        "stage_timings_ms": {
+          "probe_audio_ms": 310.79,
+          "shot_detect_ms": 465.36,
+          "detect_onnx_ms": 34910.41,
+          "bytetrack_ms": 597.44,
+          "optical_flow_ms": 2743.43,
+          "asd_ms": 25.45,
+          "planner_ms": 13.68
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "multi_person_scene",
+      "title": "Multi-Person Seminar Discussion",
+      "planner": "l1_optimal",
+      "asd_mode": "heuristic",
+      "metrics": {
+        "subject_containment_rate": 0.9431,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 1.0,
+        "rule_of_thirds_alignment": 0.6595,
+        "camera_accel_rms": 0.028884,
+        "camera_jerk_rms": 0.041341,
+        "static_hold_ratio": 0.3523,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 7.67,
+        "stage_timings_ms": {
+          "probe_audio_ms": 310.79,
+          "shot_detect_ms": 465.36,
+          "detect_onnx_ms": 34910.41,
+          "bytetrack_ms": 597.44,
+          "optical_flow_ms": 2743.43,
+          "asd_ms": 25.45,
+          "planner_ms": 83.63
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "broll_action",
+      "title": "NASA Wallops Rocket Launch B-Roll",
+      "planner": "center_crop",
+      "asd_mode": "light_asd",
+      "metrics": {
+        "subject_containment_rate": 0.9375,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 0.9375,
+        "rule_of_thirds_alignment": 0.7372,
+        "camera_accel_rms": 0.0,
+        "camera_jerk_rms": 0.0,
+        "static_hold_ratio": 1.0,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 4.52,
+        "stage_timings_ms": {
+          "probe_audio_ms": 304.27,
+          "shot_detect_ms": 529.84,
+          "detect_onnx_ms": 61616.36,
+          "bytetrack_ms": 51.39,
+          "optical_flow_ms": 3788.23,
+          "asd_ms": 35.53,
+          "planner_ms": 4.38
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "broll_action",
+      "title": "NASA Wallops Rocket Launch B-Roll",
+      "planner": "raw_tracker",
+      "asd_mode": "light_asd",
+      "metrics": {
+        "subject_containment_rate": 0.9375,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 0.9375,
+        "rule_of_thirds_alignment": 0.5,
+        "camera_accel_rms": 0.176812,
+        "camera_jerk_rms": 0.31876,
+        "static_hold_ratio": 0.3758,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 4.52,
+        "stage_timings_ms": {
+          "probe_audio_ms": 304.27,
+          "shot_detect_ms": 529.84,
+          "detect_onnx_ms": 61616.36,
+          "bytetrack_ms": 51.39,
+          "optical_flow_ms": 3788.23,
+          "asd_ms": 35.53,
+          "planner_ms": 24.03
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "broll_action",
+      "title": "NASA Wallops Rocket Launch B-Roll",
+      "planner": "kalman_deadband",
+      "asd_mode": "light_asd",
+      "metrics": {
+        "subject_containment_rate": 0.9062,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 0.9062,
+        "rule_of_thirds_alignment": 0.6583,
+        "camera_accel_rms": 0.080271,
+        "camera_jerk_rms": 0.139108,
+        "static_hold_ratio": 0.3725,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 4.52,
+        "stage_timings_ms": {
+          "probe_audio_ms": 304.27,
+          "shot_detect_ms": 529.84,
+          "detect_onnx_ms": 61616.36,
+          "bytetrack_ms": 51.39,
+          "optical_flow_ms": 3788.23,
+          "asd_ms": 35.53,
+          "planner_ms": 25.84
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "broll_action",
+      "title": "NASA Wallops Rocket Launch B-Roll",
+      "planner": "l1_optimal",
+      "asd_mode": "light_asd",
+      "metrics": {
+        "subject_containment_rate": 0.9375,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 0.9375,
+        "rule_of_thirds_alignment": 0.5341,
+        "camera_accel_rms": 5.4e-05,
+        "camera_jerk_rms": 2.2e-05,
+        "static_hold_ratio": 0.8826,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 4.52,
+        "stage_timings_ms": {
+          "probe_audio_ms": 304.27,
+          "shot_detect_ms": 529.84,
+          "detect_onnx_ms": 61616.36,
+          "bytetrack_ms": 51.39,
+          "optical_flow_ms": 3788.23,
+          "asd_ms": 35.53,
+          "planner_ms": 94.08
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "broll_action",
+      "title": "NASA Wallops Rocket Launch B-Roll",
+      "planner": "center_crop",
+      "asd_mode": "heuristic",
+      "metrics": {
+        "subject_containment_rate": 0.9375,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 0.9375,
+        "rule_of_thirds_alignment": 0.7372,
+        "camera_accel_rms": 0.0,
+        "camera_jerk_rms": 0.0,
+        "static_hold_ratio": 1.0,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 4.53,
+        "stage_timings_ms": {
+          "probe_audio_ms": 304.27,
+          "shot_detect_ms": 529.84,
+          "detect_onnx_ms": 61616.36,
+          "bytetrack_ms": 51.39,
+          "optical_flow_ms": 3788.23,
+          "asd_ms": 2.28,
+          "planner_ms": 2.47
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "broll_action",
+      "title": "NASA Wallops Rocket Launch B-Roll",
+      "planner": "raw_tracker",
+      "asd_mode": "heuristic",
+      "metrics": {
+        "subject_containment_rate": 0.9375,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 0.9375,
+        "rule_of_thirds_alignment": 0.5,
+        "camera_accel_rms": 0.176812,
+        "camera_jerk_rms": 0.31876,
+        "static_hold_ratio": 0.3758,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 4.53,
+        "stage_timings_ms": {
+          "probe_audio_ms": 304.27,
+          "shot_detect_ms": 529.84,
+          "detect_onnx_ms": 61616.36,
+          "bytetrack_ms": 51.39,
+          "optical_flow_ms": 3788.23,
+          "asd_ms": 2.28,
+          "planner_ms": 5.74
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "broll_action",
+      "title": "NASA Wallops Rocket Launch B-Roll",
+      "planner": "kalman_deadband",
+      "asd_mode": "heuristic",
+      "metrics": {
+        "subject_containment_rate": 0.9062,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 0.9062,
+        "rule_of_thirds_alignment": 0.6583,
+        "camera_accel_rms": 0.080271,
+        "camera_jerk_rms": 0.139108,
+        "static_hold_ratio": 0.3725,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 4.52,
+        "stage_timings_ms": {
+          "probe_audio_ms": 304.27,
+          "shot_detect_ms": 529.84,
+          "detect_onnx_ms": 61616.36,
+          "bytetrack_ms": 51.39,
+          "optical_flow_ms": 3788.23,
+          "asd_ms": 2.28,
+          "planner_ms": 17.33
+        }
+      },
+      "vlm_judge": null
+    },
+    {
+      "sample_id": "broll_action",
+      "title": "NASA Wallops Rocket Launch B-Roll",
+      "planner": "l1_optimal",
+      "asd_mode": "heuristic",
+      "metrics": {
+        "subject_containment_rate": 0.9375,
+        "face_clip_rate": 0.0,
+        "active_speaker_capture_rate": 0.9375,
+        "rule_of_thirds_alignment": 0.5341,
+        "camera_accel_rms": 5.4e-05,
+        "camera_jerk_rms": 2.2e-05,
+        "static_hold_ratio": 0.8826,
+        "cut_reset_latency_frames": 0.0,
+        "processing_fps": 4.52,
+        "stage_timings_ms": {
+          "probe_audio_ms": 304.27,
+          "shot_detect_ms": 529.84,
+          "detect_onnx_ms": 61616.36,
+          "bytetrack_ms": 51.39,
+          "optical_flow_ms": 3788.23,
+          "asd_ms": 2.28,
+          "planner_ms": 92.06
+        }
+      },
+      "vlm_judge": null
+    }
+  ],
+  "summary": [
+    {
+      "planner": "center_crop",
+      "asd_mode": "light_asd",
+      "subject_containment_rate": 0.4275,
+      "face_clip_rate": 0.421,
+      "active_speaker_capture_rate": 0.4423,
+      "rule_of_thirds_alignment": 0.3848,
+      "camera_accel_rms": 0.0,
+      "camera_jerk_rms": 0.0,
+      "static_hold_ratio": 1.0,
+      "cut_reset_latency_frames": 4.6875,
+      "processing_fps": 6.885,
+      "stage_timings_ms": {
+        "asd_ms": 3108.39,
+        "bytetrack_ms": 587.41,
+        "detect_onnx_ms": 39168.12,
+        "optical_flow_ms": 2673.15,
+        "planner_ms": 2.17,
+        "probe_audio_ms": 282.78,
+        "shot_detect_ms": 460.11
+      }
+    },
+    {
+      "planner": "raw_tracker",
+      "asd_mode": "light_asd",
+      "subject_containment_rate": 0.9702,
+      "face_clip_rate": 0.0,
+      "active_speaker_capture_rate": 0.9702,
+      "rule_of_thirds_alignment": 0.5328,
+      "camera_accel_rms": 0.080133,
+      "camera_jerk_rms": 0.141761,
+      "static_hold_ratio": 0.5059,
+      "cut_reset_latency_frames": 0.0,
+      "processing_fps": 6.885,
+      "stage_timings_ms": {
+        "asd_ms": 3108.39,
+        "bytetrack_ms": 587.41,
+        "detect_onnx_ms": 39168.12,
+        "optical_flow_ms": 2673.15,
+        "planner_ms": 12.81,
+        "probe_audio_ms": 282.78,
+        "shot_detect_ms": 460.11
+      }
+    },
+    {
+      "planner": "kalman_deadband",
+      "asd_mode": "light_asd",
+      "subject_containment_rate": 0.9623,
+      "face_clip_rate": 0.0,
+      "active_speaker_capture_rate": 0.9386,
+      "rule_of_thirds_alignment": 0.6788,
+      "camera_accel_rms": 0.052444,
+      "camera_jerk_rms": 0.089922,
+      "static_hold_ratio": 0.7752,
+      "cut_reset_latency_frames": 0.0,
+      "processing_fps": 6.885,
+      "stage_timings_ms": {
+        "asd_ms": 3108.39,
+        "bytetrack_ms": 587.41,
+        "detect_onnx_ms": 39168.12,
+        "optical_flow_ms": 2673.15,
+        "planner_ms": 19.12,
+        "probe_audio_ms": 282.78,
+        "shot_detect_ms": 460.11
+      }
+    },
+    {
+      "planner": "l1_optimal",
+      "asd_mode": "light_asd",
+      "subject_containment_rate": 0.9702,
+      "face_clip_rate": 0.0,
+      "active_speaker_capture_rate": 0.9702,
+      "rule_of_thirds_alignment": 0.5708,
+      "camera_accel_rms": 0.012289,
+      "camera_jerk_rms": 0.016846,
+      "static_hold_ratio": 0.7783,
+      "cut_reset_latency_frames": 0.0,
+      "processing_fps": 6.8775,
+      "stage_timings_ms": {
+        "asd_ms": 3108.39,
+        "bytetrack_ms": 587.41,
+        "detect_onnx_ms": 39168.12,
+        "optical_flow_ms": 2673.15,
+        "planner_ms": 80.47,
+        "probe_audio_ms": 282.78,
+        "shot_detect_ms": 460.11
+      }
+    },
+    {
+      "planner": "center_crop",
+      "asd_mode": "heuristic",
+      "subject_containment_rate": 0.435,
+      "face_clip_rate": 0.4172,
+      "active_speaker_capture_rate": 0.3952,
+      "rule_of_thirds_alignment": 0.3896,
+      "camera_accel_rms": 0.0,
+      "camera_jerk_rms": 0.0,
+      "static_hold_ratio": 1.0,
+      "cut_reset_latency_frames": 4.6875,
+      "processing_fps": 7.5025,
+      "stage_timings_ms": {
+        "asd_ms": 23.72,
+        "bytetrack_ms": 587.41,
+        "detect_onnx_ms": 39168.12,
+        "optical_flow_ms": 2673.15,
+        "planner_ms": 1.23,
+        "probe_audio_ms": 282.78,
+        "shot_detect_ms": 460.11
+      }
+    },
+    {
+      "planner": "raw_tracker",
+      "asd_mode": "heuristic",
+      "subject_containment_rate": 0.9702,
+      "face_clip_rate": 0.0,
+      "active_speaker_capture_rate": 0.9508,
+      "rule_of_thirds_alignment": 0.5403,
+      "camera_accel_rms": 0.070776,
+      "camera_jerk_rms": 0.1256,
+      "static_hold_ratio": 0.5008,
+      "cut_reset_latency_frames": 0.0,
+      "processing_fps": 7.5025,
+      "stage_timings_ms": {
+        "asd_ms": 23.72,
+        "bytetrack_ms": 587.41,
+        "detect_onnx_ms": 39168.12,
+        "optical_flow_ms": 2673.15,
+        "planner_ms": 7.23,
+        "probe_audio_ms": 282.78,
+        "shot_detect_ms": 460.11
+      }
+    },
+    {
+      "planner": "kalman_deadband",
+      "asd_mode": "heuristic",
+      "subject_containment_rate": 0.9623,
+      "face_clip_rate": 0.0,
+      "active_speaker_capture_rate": 0.8087,
+      "rule_of_thirds_alignment": 0.6777,
+      "camera_accel_rms": 0.034878,
+      "camera_jerk_rms": 0.060515,
+      "static_hold_ratio": 0.776,
+      "cut_reset_latency_frames": 0.0,
+      "processing_fps": 7.5,
+      "stage_timings_ms": {
+        "asd_ms": 23.72,
+        "bytetrack_ms": 587.41,
+        "detect_onnx_ms": 39168.12,
+        "optical_flow_ms": 2673.15,
+        "planner_ms": 13.16,
+        "probe_audio_ms": 282.78,
+        "shot_detect_ms": 460.11
+      }
+    },
+    {
+      "planner": "l1_optimal",
+      "asd_mode": "heuristic",
+      "subject_containment_rate": 0.9702,
+      "face_clip_rate": 0.0,
+      "active_speaker_capture_rate": 0.9508,
+      "rule_of_thirds_alignment": 0.6018,
+      "camera_accel_rms": 0.007679,
+      "camera_jerk_rms": 0.010745,
+      "static_hold_ratio": 0.7573,
+      "cut_reset_latency_frames": 0.0,
+      "processing_fps": 7.4875,
+      "stage_timings_ms": {
+        "asd_ms": 23.72,
+        "bytetrack_ms": 587.41,
+        "detect_onnx_ms": 39168.12,
+        "optical_flow_ms": 2673.15,
+        "planner_ms": 77.82,
+        "probe_audio_ms": 282.78,
+        "shot_detect_ms": 460.11
+      }
+    }
+  ],
+  "asd_comparison": {
+    "light_asd_speaker_capture": 0.9702,
+    "heuristic_speaker_capture": 0.9508,
+    "speaker_capture_delta": 0.0194,
+    "light_asd_ms": 3108.39,
+    "heuristic_asd_ms": 23.72
+  },
+  "vlm_summary": null
+}
