@@ -228,6 +228,11 @@ export const StudioView: React.FC = () => {
         setAnalysis(payload);
         setConfig(payload.config);
         setReframedVersionUrl(updated.reframed_url);
+        setUploadedFile(null);
+        if (localPreviewUrl) {
+          URL.revokeObjectURL(localPreviewUrl);
+          setLocalPreviewUrl(null);
+        }
         localStorage.setItem(ACTIVE_JOB_STORAGE_KEY, jobId);
         await refreshSavedJobs();
       } else if (updated.status === "failed") {
@@ -474,8 +479,22 @@ export const StudioView: React.FC = () => {
       <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-4">
         {/* Step 1: Framing Mode Cards */}
         <div className="space-y-2">
-          <div className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            1. Choose Framing Mode
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              1. Choose Framing Mode
+            </div>
+            {analysis && !uploadedFile && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] text-emerald-300">
+                {isReplanning ? (
+                  <>
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    Adjusting camera & rendering...
+                  </>
+                ) : (
+                  "Video analyzed ✓ — mode & quality switches only adjust framing (no re-processing)"
+                )}
+              </span>
+            )}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             {presets.map((p) => {
@@ -484,10 +503,15 @@ export const StudioView: React.FC = () => {
                 <button
                   key={p.id}
                   type="button"
-                  onClick={() =>
-                    setConfig((c) => ({ ...c, preset_mode: p.id as PresetMode }))
-                  }
-                  className={`text-left rounded-xl border p-3 transition-all cursor-pointer space-y-1 ${
+                  disabled={isReplanning || isRunning}
+                  onClick={() => {
+                    const next = { ...config, preset_mode: p.id as PresetMode };
+                    setConfig(next);
+                    if (analysis && job?.job_id && !uploadedFile) {
+                      void handleReplan(next);
+                    }
+                  }}
+                  className={`text-left rounded-xl border p-3 transition-all cursor-pointer space-y-1 disabled:opacity-60 ${
                     selected
                       ? "border-amber-500 bg-amber-500/10"
                       : "border-zinc-800 bg-zinc-950/70 hover:border-zinc-600"
@@ -530,22 +554,32 @@ export const StudioView: React.FC = () => {
                   <button
                     key={cm.id}
                     type="button"
-                    onClick={() =>
-                      setConfig((c) => ({
-                        ...c,
+                    disabled={isReplanning || isRunning}
+                    onClick={() => {
+                      const next: PlannerConfig = {
+                        ...config,
                         clip_mode: cm.id as ClipMode,
                         clip_start_sec:
                           cm.id === "custom_trim"
-                            ? c.clip_start_sec ?? 0
-                            : c.clip_start_sec,
+                            ? config.clip_start_sec ?? 0
+                            : config.clip_start_sec,
                         clip_end_sec:
                           cm.id === "custom_trim"
-                            ? c.clip_end_sec ??
+                            ? config.clip_end_sec ??
                               (analysis?.meta.duration_sec ?? 15)
-                            : c.clip_end_sec,
-                      }))
-                    }
-                    className={`rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                            : config.clip_end_sec,
+                      };
+                      setConfig(next);
+                      if (
+                        analysis &&
+                        job?.job_id &&
+                        !uploadedFile &&
+                        cm.id !== "custom_trim"
+                      ) {
+                        void handleReplan(next);
+                      }
+                    }}
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors disabled:opacity-60 ${
                       selected
                         ? "border-sky-500 bg-sky-500/15 text-sky-200"
                         : "border-zinc-700 bg-zinc-950 text-zinc-300 hover:border-zinc-500"
@@ -636,13 +670,18 @@ export const StudioView: React.FC = () => {
             <div className="grid grid-cols-2 gap-2">
               <select
                 value={config.aspect_ratio}
-                onChange={(e) =>
-                  setConfig((c) => ({
-                    ...c,
+                disabled={isReplanning || isRunning}
+                onChange={(e) => {
+                  const next = {
+                    ...config,
                     aspect_ratio: e.target.value as AspectRatio,
-                  }))
-                }
-                className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-2 text-xs text-zinc-100"
+                  };
+                  setConfig(next);
+                  if (analysis && job?.job_id && !uploadedFile) {
+                    void handleReplan(next);
+                  }
+                }}
+                className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-2 text-xs text-zinc-100 disabled:opacity-60"
               >
                 <option value="9:16">9:16 Reels / Shorts</option>
                 <option value="4:5">4:5 Portrait Feed</option>
@@ -651,13 +690,18 @@ export const StudioView: React.FC = () => {
 
               <select
                 value={config.export_resolution}
-                onChange={(e) =>
-                  setConfig((c) => ({
-                    ...c,
+                disabled={isReplanning || isRunning}
+                onChange={(e) => {
+                  const next = {
+                    ...config,
                     export_resolution: e.target.value as ExportResolution,
-                  }))
-                }
-                className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-2 text-xs text-zinc-100"
+                  };
+                  setConfig(next);
+                  if (analysis && job?.job_id && !uploadedFile) {
+                    void handleReplan(next);
+                  }
+                }}
+                className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-2 text-xs text-zinc-100 disabled:opacity-60"
               >
                 <option value="standard">720p Fast</option>
                 <option value="hd_1080p">1080p Full HD</option>

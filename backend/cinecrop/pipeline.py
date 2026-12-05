@@ -8,6 +8,7 @@ import wave
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
+import shutil
 
 import numpy as np
 
@@ -362,65 +363,83 @@ class ReframingPipeline:
         input_path: str | Path,
         output_path: str | Path,
         new_config: PlannerConfig,
+        variant_cache_path: str | Path | None = None,
     ) -> AnalysisPayload:
-        """Instantly re-plan camera trajectories & re-render MP4 from cached perception frames."""
+        """Instantly re-plan camera trajectory & re-render MP4 from cached perception frames."""
         src_path = Path(input_path)
         dst_path = Path(output_path)
         eff_cfg = resolve_preset_config(new_config)
 
         t0 = time.perf_counter()
-        planners = get_all_planners()
-        trajectories: dict[str, PlannerTrajectory] = {}
-        decisions_by_planner: dict[str, list] = {}
-        timings: dict[str, float] = {}
-
-        for p_name, planner in planners.items():
-            tp0 = time.perf_counter()
-            decisions = planner.plan(
-                frames=analysis.frames,
-                shots=analysis.shots,
-                meta=analysis.meta,
-                config=eff_cfg,
+        if eff_cfg.subject_priority != "human_only":
+            has_hoi = any(
+                tr.hoi_score > 0.0
+                for fp in analysis.frames
+                for tr in fp.tracks
+                if tr.label != "person"
             )
-            timings[f"planner_{p_name}_ms"] = round((time.perf_counter() - tp0) * 1000.0, 2)
-            decisions_by_planner[p_name] = decisions
+            if not has_hoi:
+                self._hoi_analyzer.analyze_frames(analysis.frames, [], analysis.meta.fps)
 
-        selected_decisions = decisions_by_planner.get(eff_cfg.planner) or decisions_by_planner["l1_optimal"]
-        highlights = detect_highlights(frames=analysis.frames, decisions=selected_decisions, meta=analysis.meta)
+        planners = get_all_planners()
+        planner_key = eff_cfg.planner if eff_cfg.planner in planners else "l1_optimal"
+        planner = planners[planner_key]
+
+        tp0 = time.perf_counter()
+        selected_decisions = planner.plan(
+            frames=analysis.frames,
+            shots=analysis.shots,
+            meta=analysis.meta,
+            config=eff_cfg,
+        )
+        plan_ms = round((time.perf_counter() - tp0) * 1000.0, 2)
+        timings: dict[str, float] = {f"planner_{planner_key}_ms": plan_ms}
+
+        highlights = detect_highlights(
+            frames=analysis.frames, decisions=selected_decisions, meta=analysis.meta
+        )
         keep_segs, trim_s, trim_e, trimmed_dur = self._resolve_clip_timing(
             analysis.frames, analysis.meta, eff_cfg
         )
 
         tr0 = time.perf_counter()
-        render_reframed_video(
-            video_path=src_path,
-            decisions=selected_decisions,
-            out_path=dst_path,
-            aspect_ratio=eff_cfg.aspect_ratio,
-            export_resolution=eff_cfg.export_resolution,
-            split_active_border=eff_cfg.split_active_border,
-            start_sec=trim_s,
-            end_sec=trim_e,
-            keep_segments=keep_segs if eff_cfg.clip_mode == "remove_silence" else None,
-        )
+        cache_p = Path(variant_cache_path) if variant_cache_path is not None else None
+        if cache_p is not None and cache_p.is_file() and cache_p.stat().st_size > 1000:
+            dst_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(cache_p, dst_path)
+        else:
+            render_reframed_video(
+                video_path=src_path,
+                decisions=selected_decisions,
+                out_path=dst_path,
+                aspect_ratio=eff_cfg.aspect_ratio,
+                export_resolution=eff_cfg.export_resolution,
+                split_active_border=eff_cfg.split_active_border,
+                start_sec=trim_s,
+                end_sec=trim_e,
+                keep_segments=keep_segs if eff_cfg.clip_mode == "remove_silence" else None,
+            )
+            if cache_p is not None and dst_path.is_file():
+                cache_p.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(dst_path, cache_p)
         timings["render_ffmpeg_ms"] = round((time.perf_counter() - tr0) * 1000.0, 2)
 
         plan_sec = max(1e-6, time.perf_counter() - t0 - (timings["render_ffmpeg_ms"] / 1000.0))
         replan_fps = round(len(analysis.frames) / plan_sec, 2) if analysis.frames else 0.0
 
-        for p_name, decs in decisions_by_planner.items():
-            metrics = compute_trajectory_metrics(
-                frames=analysis.frames,
-                decisions=decs,
-                shots=analysis.shots,
-                processing_fps=replan_fps,
-                stage_timings_ms=timings,
-            )
-            trajectories[p_name] = PlannerTrajectory(
-                planner=p_name,
-                decisions=decs,
-                metrics=metrics,
-            )
+        trajectories = dict(analysis.trajectories)
+        metrics = compute_trajectory_metrics(
+            frames=analysis.frames,
+            decisions=selected_decisions,
+            shots=analysis.shots,
+            processing_fps=replan_fps,
+            stage_timings_ms=timings,
+        )
+        trajectories[planner_key] = PlannerTrajectory(
+            planner=planner_key,
+            decisions=selected_decisions,
+            metrics=metrics,
+        )
 
         return AnalysisPayload(
             job_id=analysis.job_id,

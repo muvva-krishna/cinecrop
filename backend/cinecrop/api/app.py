@@ -222,6 +222,25 @@ def _stream_video_range(
     )
 
 
+def _variant_cache_path(job_dir: Path, cfg: PlannerConfig) -> Path:
+    import hashlib
+
+    eff = resolve_preset_config(cfg)
+    key_obj = {
+        "preset_mode": eff.preset_mode,
+        "director_mode": eff.director_mode,
+        "clip_mode": eff.clip_mode,
+        "clip_start_sec": eff.clip_start_sec,
+        "clip_end_sec": eff.clip_end_sec,
+        "aspect_ratio": eff.aspect_ratio,
+        "export_resolution": eff.export_resolution,
+        "pinned_track_id": eff.pinned_track_id,
+        "planner": eff.planner,
+    }
+    digest = hashlib.sha1(json.dumps(key_obj, sort_keys=True).encode("utf-8")).hexdigest()[:16]
+    return job_dir / "renders" / f"{digest}.mp4"
+
+
 def _run_job_worker(record: JobRecord) -> None:
     try:
         from cinecrop.pipeline import ReframingPipeline
@@ -256,6 +275,10 @@ def _run_job_worker(record: JobRecord) -> None:
                 payload.model_dump_json(indent=2),
                 encoding="utf-8",
             )
+            if record.output_path.is_file():
+                cache_p = _variant_cache_path(record.job_dir, payload.config)
+                cache_p.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(record.output_path, cache_p)
         else:
             record.analysis_path.write_text(
                 json.dumps(payload, indent=2),
@@ -646,20 +669,26 @@ def replan_job(job_id: str, new_config: PlannerConfig) -> JSONResponse:
     raw_data = json.loads(record.analysis_path.read_text(encoding="utf-8"))
     cached = AnalysisPayload(**raw_data)
 
+    eff_cfg = resolve_preset_config(new_config)
+    cache_p = _variant_cache_path(record.job_dir, eff_cfg)
+    cached_hit = cache_p.is_file() and cache_p.stat().st_size > 1000
+
     pipeline = ReframingPipeline()
     updated = pipeline.replan_from_analysis(
         analysis=cached,
         input_path=record.input_path,
         output_path=record.output_path,
         new_config=new_config,
+        variant_cache_path=cache_p,
     )
-    record.config = new_config
+    record.config = updated.config
     record.analysis_path.write_text(updated.model_dump_json(indent=2), encoding="utf-8")
 
     ver = int(_time.time() * 1000)
     return JSONResponse(
         content={
             "status": "completed",
+            "cached_hit": cached_hit,
             "reframed_url": f"/api/jobs/{job_id}/video/reframed?v={ver}",
             "analysis": json.loads(updated.model_dump_json()),
         }
