@@ -6,6 +6,15 @@ CineCrop turns widescreen (`16:9`) podcasts, interviews, and product videos into
 
 ---
 
+## Before & After Demo
+
+![CineCrop Before and After Reframing](docs/assets/before_after.gif)
+
+- **Before (`16:9` widescreen input):** [docs/assets/before.mp4](docs/assets/before.mp4)
+- **After (`9:16` Podcast Smart Cut output):** [docs/assets/after.mp4](docs/assets/after.mp4)
+
+---
+
 ## Simple Framing Modes (Fixed & Tuned)
 
 - **Podcast Smart Cut**: Follows whoever is actively speaking with smooth cinematic framing, and automatically switches to 2-person split-screen during debates or rapid back-and-forth.

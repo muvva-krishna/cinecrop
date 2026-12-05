@@ -20,4 +20,5 @@ data/jobs/
 *.pt
 *.task
 *.mp4
+!docs/assets/*.mp4
 !data/samples/manifest.json
