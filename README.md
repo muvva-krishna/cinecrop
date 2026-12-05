@@ -72,4 +72,4 @@ fish -c "cd frontend; and npm --userconfig=/dev/null run dev" &
 wait
 ```
 
-Open **http://localhost:5173** in your browser (FastAPI backend runs on **http://localhost:8472**).
+Open **http://localhost:5842** in your browser (FastAPI backend runs on **http://localhost:8472**).

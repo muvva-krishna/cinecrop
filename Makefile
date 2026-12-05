@@ -28,7 +28,7 @@ build-frontend:
 	cd $(FRONTEND_DIR) && npm --userconfig=/dev/null install && npm --userconfig=/dev/null run build
 
 dev:
-	@echo "Starting CineCrop backend (port 8472) and frontend (port 5173)..."
+	@echo "Starting CineCrop backend (port 8472) and frontend (port 5842)..."
 	(cd $(BACKEND_DIR) && .venv/bin/uvicorn cinecrop.api.app:app --host 0.0.0.0 --port 8472 --reload) & \
 	(cd $(FRONTEND_DIR) && npm --userconfig=/dev/null run dev) & \
 	wait
